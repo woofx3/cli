@@ -7,4 +7,10 @@ test {
     _ = @import("config/engine_url.zig");
     _ = @import("config/store.zig");
     _ = @import("config/target.zig");
+    _ = @import("date.zig");
+    _ = @import("rpc/client.zig");
+    _ = @import("rpc/failure.zig");
+    _ = @import("rpc/http_transport.zig");
+    _ = @import("rpc/wire.zig");
+    _ = @import("safe_text.zig");
 }
