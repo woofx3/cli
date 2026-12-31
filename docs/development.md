@@ -32,6 +32,8 @@ Set `WOOFX3_CONFIG_DIR` to a scratch directory to keep your own settings out of 
 2. Add it to `src/commands/table.zig`. Help and parsing follow from the declaration.
 3. Name the file in the test block of `src/main.zig`, so that its tests run.
 
+A verb may be two words, as in `engine token show`: name it `"token show"`.
+
 A handler is `fn (ctx: *Invocation) spec.Error!void`. It calls the engine with
 `ctx.call(method, args)`, reads the fields it depends on with `ctx.read`, prints with
 `ctx.printObject` or `ctx.printList`, and stops with `return ctx.fail(...)`. Results go to standard

@@ -101,6 +101,7 @@ test {
     _ = @import("commands/workflows.zig");
     _ = @import("config/credential.zig");
     _ = @import("config/engine_url.zig");
+    _ = @import("config/registration_token.zig");
     _ = @import("config/store.zig");
     _ = @import("config/target.zig");
     _ = @import("date.zig");
