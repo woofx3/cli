@@ -77,6 +77,7 @@ test {
     _ = @import("commands/modules.zig");
     _ = @import("commands/pairing.zig");
     _ = @import("commands/table.zig");
+    _ = @import("commands/workflows.zig");
     _ = @import("config/credential.zig");
     _ = @import("config/engine_url.zig");
     _ = @import("config/store.zig");
