@@ -78,7 +78,7 @@ jobs:
           for target in x86_64-linux-musl aarch64-linux-musl x86_64-windows; do
             name="woofx3-$VERSION-$target"
             mv "built/woofx3-$target" "$name"
-            cp LICENSE.md README.md "$name"
+            cp LICENSE.md README.md THIRD_PARTY_NOTICES.md "$name"
             if [[ "$target" == *windows* ]]; then
               zip -r "archives/$name.zip" "$name"
             else
