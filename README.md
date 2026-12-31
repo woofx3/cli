@@ -191,7 +191,9 @@ woofx3 engine token show --file /path/to/registration-token
 woofx3 engine token rotate --file /path/to/registration-token
 ```
 
-The file is `data/secrets/registration-token` in the engine's data folder. If your engine runs in
+Newer engines keep the token in a file by themselves: `data/secrets/registration-token` in the engine's
+data folder. On an older engine the file exists only if you set one up when you installed it; if
+`woofx3` says it cannot find the file, yours has none yet. If your engine runs in
 Docker, `woofx3` is not inside the container: run it on the server and point `--file` at the file in the
 folder where the engine's data is kept. Run it as the user who owns that file, or with `sudo`.
 
