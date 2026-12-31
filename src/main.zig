@@ -1,0 +1,76 @@
+const std = @import("std");
+const app = @import("cli/app.zig");
+const build_options = @import("build_options");
+const commands = @import("commands/table.zig");
+const Clock = @import("cli/invocation.zig").Clock;
+const HttpTransport = @import("rpc/http_transport.zig").HttpTransport;
+const StdinSecrets = @import("cli/secret_reader.zig").StdinSecrets;
+
+const stream_buffer_len = 4096;
+
+pub fn main(init: std.process.Init) !u8 {
+    const arena = init.arena.allocator();
+    const io = init.io;
+
+    var stdout_buffer: [stream_buffer_len]u8 = undefined;
+    var stdout = std.Io.File.stdout().writerStreaming(io, &stdout_buffer);
+    var stderr_buffer: [stream_buffer_len]u8 = undefined;
+    var stderr = std.Io.File.stderr().writerStreaming(io, &stderr_buffer);
+
+    var http: HttpTransport = .init(init.gpa, io, .{ .user_agent = "woofx3-cli/" ++ build_options.version });
+    defer http.deinit();
+    var secrets: StdinSecrets = .{ .io = io };
+
+    const argv = try init.minimal.args.toSlice(arena);
+    const words = try arena.alloc([]const u8, argv.len -| 1);
+    for (words, 1..) |*word, index| {
+        word.* = argv[index];
+    }
+    const outcome = app.run(arena, .{
+        .io = io,
+        .env = init.environ_map,
+        .stdout = &stdout.interface,
+        .stderr = &stderr.interface,
+        .secrets = secrets.reader(),
+        .clock = .{ .context = &io, .nowMsFn = systemTimeMs },
+        .transport = http.transport(),
+    }, &commands.nouns, words);
+
+    const exit_code = outcome catch |err| switch (err) {
+        // The reader went away, as in 'woofx3 ... | head'; nobody is left to tell.
+        error.WriteFailed => return @backingInt(app.ExitCode.failure),
+        error.OutOfMemory => |oom| return oom,
+    };
+    stdout.interface.flush() catch return @backingInt(app.ExitCode.failure);
+    stderr.interface.flush() catch return @backingInt(app.ExitCode.failure);
+    return @backingInt(exit_code);
+}
+
+fn systemTimeMs(context: *const anyopaque) i64 {
+    const io: *const std.Io = @ptrCast(@alignCast(context));
+    return std.Io.Clock.real.now(io.*).toMilliseconds();
+}
+
+// Zig runs the tests of the files a test block names, so a new file with tests
+// is added here.
+test {
+    _ = @import("cli/app.zig");
+    _ = @import("cli/help.zig");
+    _ = @import("cli/output.zig");
+    _ = @import("cli/parse.zig");
+    _ = @import("cli/secret_reader.zig");
+    _ = @import("commands/auth.zig");
+    _ = @import("commands/call.zig");
+    _ = @import("commands/context.zig");
+    _ = @import("commands/engine.zig");
+    _ = @import("config/credential.zig");
+    _ = @import("config/engine_url.zig");
+    _ = @import("config/store.zig");
+    _ = @import("config/target.zig");
+    _ = @import("date.zig");
+    _ = @import("rpc/client.zig");
+    _ = @import("rpc/failure.zig");
+    _ = @import("rpc/http_transport.zig");
+    _ = @import("rpc/wire.zig");
+    _ = @import("safe_text.zig");
+}
