@@ -14,6 +14,8 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     root_module.addOptions("build_options", build_options);
+    const vaxis = b.dependency("vaxis", .{ .target = target, .optimize = optimize });
+    root_module.addImport("vaxis", vaxis.module("vaxis"));
 
     const exe = b.addExecutable(.{ .name = "woofx3", .root_module = root_module });
     b.installArtifact(exe);

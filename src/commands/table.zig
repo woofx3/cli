@@ -17,6 +17,7 @@ pub const nouns = [_]Noun{
     @import("chat.zig").noun,
     @import("config.zig").noun,
     @import("logs.zig").noun,
+    @import("tui.zig").noun,
     @import("call.zig").noun,
 };
 

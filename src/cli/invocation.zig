@@ -45,6 +45,7 @@ pub const Clock = struct {
 pub const Host = struct {
     io: std.Io,
     /// For memory to free before the command ends, as in a loop without an end.
+    /// Thread-safe.
     gpa: Allocator,
     env: *const Environ.Map,
     /// Results only, so that they can be piped.

@@ -3,6 +3,7 @@ export interface FakeEngine {
   apiKeys: Map<string, FakeApiKey>;
   /** The pairings waiting for a decision, by their code. */
   pairings: Map<string, FakePairing>;
+  isWorkflowEnabled: boolean;
 }
 
 export interface FakeApiKey {
@@ -37,5 +38,6 @@ export function createFakeEngine(): FakeEngine {
         },
       ],
     ]),
+    isWorkflowEnabled: true,
   };
 }

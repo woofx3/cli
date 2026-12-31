@@ -16,11 +16,18 @@ woofx3 --help
 | `engine`, `logs`, `config` | Look at the engine, read its logs, back it up and restore it |
 | `modules`, `workflows` | Manage what is installed and what runs by itself |
 | `stream`, `alerts`, `chat` | See what is happening on stream, control alerts, speak in chat |
+| `tui` | Watch and control the engine on a full screen |
 | `call` | Call any engine method directly |
 
 Every command takes `--output json` for use in scripts, and `woofx3 <command> --help` lists its
 options and the scopes an API key needs for it. Commands that take something away ask first; `--yes`
 answers for them.
+
+### Terminal UI
+
+`woofx3 tui` shows your engine on a full screen that keeps itself up to date.
+Press `1` to `6` or Tab to switch between tabs, `j` and `k` or the arrows to move, and `?` to see every key.
+Press `c` to look at another of your engines and `q` to quit. Anything that changes the engine asks you first.
 
 ## Development
 
@@ -44,6 +51,7 @@ Set `WOOFX3_CONFIG_DIR` to a scratch directory to keep your own settings out of 
 | `src/cli/` | The command framework: declarations, parsing, help, output, and the `Invocation` handlers receive |
 | `src/commands/` | One file per noun, listed in `table.zig` |
 | `src/config/` | Saved contexts and credentials, API keys, engine URLs, and which engine a command uses |
+| `src/tui/` | The terminal UI, described below |
 | `src/rpc/` | The capnweb client: value encoding, one call per batch, failures, and the HTTP transport |
 | `src/testing/` | A scripted transport and a harness that runs whole command lines |
 | `test/fake-engine/` | The server the integration test talks to |
@@ -64,6 +72,31 @@ first and declares `confirm.yes_flag`. Text from the engine goes into a message 
 
 To cover a command in the integration test, add the engine method it calls to
 `test/fake-engine/session.ts` and a check to `test/integration.sh`.
+
+### Terminal UI
+
+`woofx3 tui` draws with [libvaxis](https://github.com/rockorager/libvaxis). Its parts are kept apart so
+that all but the last two are tested without a terminal:
+
+| Path in `src/tui/` | What it does |
+| --- | --- |
+| `views/`, `view.zig`, `tabs.zig` | What each tab fetches, shows and can change, as data |
+| `model.zig` | The state, and `update(state, event) -> effect`; polling, retries and their timing (`Options`) |
+| `fetch.zig` | Turns an effect into engine calls, away from the input loop |
+| `render.zig` | Draws the state; every text passes the control character filter here |
+| `app.zig` | Carries events, effects and frames between the others |
+| `terminal.zig` | Takes over the terminal and gives it back, also after a panic or a signal |
+
+To add a view:
+
+1. Create `src/tui/views/<name>.zig` with a `pub const view`: a title, and for each engine method a
+   `Part` whose `read` turns the result into a table. `modules.zig` is the shortest example, and
+   `workflows.zig` shows an action.
+2. Add it to `src/tui/tabs.zig`. Fetching, polling, drawing and the number key follow.
+3. Name the file in the test block of `src/main.zig`, and add its methods to `test/fake-engine/session.ts`.
+
+`test/fake-engine/tui.ts` runs the built tool in a pseudo-terminal as part of `zig build integration`.
+It needs Linux or macOS.
 
 ## Licence
 

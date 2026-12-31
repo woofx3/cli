@@ -30,6 +30,9 @@ const EVENT = {
   data: { userName: "friend" },
 };
 
+/** Tries to clear the screen, as a hostile chat message could. */
+const HOSTILE_EVENT = { ...EVENT, id: "event-0", type: "chat\x1b[2J\x07", data: { userName: "mallory" } };
+
 const CONFIG_BUNDLE = {
   format: "woofx3.config",
   version: 1,
@@ -158,6 +161,11 @@ export class FakeSession extends RpcTarget {
     ];
   }
 
+  getModules(query: { page: number; pageSize: number }) {
+    const module = { id: "deck", name: "deck", description: "", version: "1.0.0", author: "WoofX3", isInstalled: true, iconUrl: "" };
+    return { modules: [module], total: 1, page: query.page, pageSize: query.pageSize };
+  }
+
   installModuleZip(fileName: string, zipBase64: string) {
     return { success: true, message: `${fileName} holds ${Buffer.from(zipBase64, "base64").length} bytes` };
   }
@@ -170,7 +178,7 @@ export class FakeSession extends RpcTarget {
   }
 
   getWorkflows(query: { page: number; pageSize: number }) {
-    return { workflows: [WORKFLOW], total: 1, page: query.page, pageSize: query.pageSize };
+    return { workflows: [{ ...WORKFLOW, isEnabled: this.engine.isWorkflowEnabled }], total: 1, page: query.page, pageSize: query.pageSize };
   }
 
   getWorkflow(id: string) {
@@ -178,6 +186,7 @@ export class FakeSession extends RpcTarget {
   }
 
   setWorkflowEnabled(id: string, isEnabled: boolean) {
+    this.engine.isWorkflowEnabled = isEnabled;
     return { id, isEnabled };
   }
 
@@ -207,6 +216,10 @@ export class FakeSession extends RpcTarget {
     return { executionId: "", status, message: `Requested a run of "${workflowNameOrId}"`, triggerId: "trigger-1" };
   }
 
+  getDashboardStats() {
+    return { activeWorkflows: 1, totalWorkflows: 1, installedModules: 1, totalModules: 1, recentEvents: 17 };
+  }
+
   getStreamStatus() {
     return { isLive: true, uptime: "1h", viewerCount: 7 };
   }
@@ -224,12 +237,12 @@ export class FakeSession extends RpcTarget {
   }
 
   listEvents() {
-    return { events: [EVENT], nextCursor: null };
+    return { events: [EVENT, HOSTILE_EVENT], nextCursor: null };
   }
 
   listAlerts() {
     const payload = JSON.stringify({ id: "envelope-1", parameters: { text: "Thanks!" } });
-    const alert = { id: "alert-1", payload, workflowId: "", sourceEventId: "", status: "completed" };
+    const alert = { id: "alert-1", payload, workflowId: "", sourceEventId: "", status: "completed", createdAt: "2026-12-31T12:05:00.000000000Z" };
     return { alerts: [alert], totalCount: 1, limit: 50, offset: 0 };
   }
 

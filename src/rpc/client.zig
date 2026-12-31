@@ -19,6 +19,8 @@ pub const Result = union(enum) {
 pub const Client = struct {
     transport: Transport,
     url: EngineUrl,
+    /// For each call; null for the transport's own limit.
+    timeout: ?std.Io.Duration = null,
 
     /// Calls a method of the engine's API with a session for `credential`.
     pub fn callSession(client: Client, arena: Allocator, credential: Credential, method: []const u8, args: []const Value) Allocator.Error!Result {
@@ -36,7 +38,7 @@ pub const Client = struct {
             error.WriteFailed => return error.OutOfMemory,
             error.TooDeep => return .{ .failure = .{ .protocol = "the arguments are nested too deeply to send" } },
         };
-        return switch (try client.transport.exchange(arena, client.url, out.written())) {
+        return switch (try client.transport.exchange(arena, client.url, out.written(), client.timeout)) {
             .messages => |messages| readReply(arena, messages, pulled_id),
             .failure => |failure| .{ .failure = failure },
         };
