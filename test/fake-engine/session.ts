@@ -5,12 +5,22 @@ import { refusal } from "./refusal";
 const WORKFLOW = {
   id: "workflow-1",
   name: "Hello",
-  description: "Says hello",
+  description: "",
   isEnabled: true,
-  definition: null,
-  stats: { runsToday: 1, successRate: 100 },
+  definition: {
+    id: "workflow-1",
+    name: "Hello",
+    description: "",
+    trigger: { type: "event", event: "follow.received" },
+    tasks: [{ id: "task-1", type: "log", parameters: { message: "hello" } }],
+  },
+  revision: 1,
+  /** The engine does not count runs: it answers with these for every workflow. */
+  stats: { runsToday: 0, successRate: 100 },
   createdAt: "2026-12-30T12:00:00.000Z",
   updatedAt: "2026-12-31T12:00:00.000Z",
+  taxonomy: [],
+  groupIds: [],
 };
 
 const STREAM_SESSION = {
