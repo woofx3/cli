@@ -49,6 +49,8 @@ pub const Error = error{
     Failed,
     /// The command line was wrong and the reason has been given.
     Usage,
+    /// The person stopped the command, which has tidied up.
+    Interrupted,
     OutOfMemory,
     /// Standard output or standard error went away.
     WriteFailed,
