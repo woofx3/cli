@@ -97,7 +97,7 @@ function show(title: string, screen: string) {
 }
 
 const session = new Session(binary);
-await session.waitFor("Events, 24 h");
+await session.waitFor("Viewer events, 24 h");
 show("overview", await session.waitFor("  ok  updated"));
 session.press("2");
 show("stream", await session.waitFor("chat?[2J?"));
@@ -126,7 +126,7 @@ await session.expectEnd(0);
 console.log("ok: woofx3 tui, quit");
 
 const terminated = new Session(binary);
-await terminated.waitFor("Events, 24 h");
+await terminated.waitFor("Viewer events, 24 h");
 terminated.terminate();
 await terminated.expectEnd(128 + 15);
 console.log("ok: woofx3 tui, terminated");
