@@ -8,9 +8,9 @@ const model = @import("model.zig");
 const render = @import("render.zig");
 const Allocator = std.mem.Allocator;
 const Clock = @import("../cli/invocation.zig").Clock;
-const Engine = fetching.Engine;
 const Environ = std.process.Environ;
 const Io = std.Io;
+const Session = @import("../cli/invocation.zig").Session;
 const Terminal = @import("terminal.zig").Terminal(Event);
 
 const Event = union(enum) {
@@ -22,10 +22,10 @@ const Event = union(enum) {
     out_of_memory,
 };
 
-/// An engine to choose from. Without an `engine` it is known but signed out.
+/// An engine to choose from. Without a `session` it is known but signed out.
 pub const Choice = struct {
     context: model.Context,
-    engine: ?Engine,
+    session: ?Session,
 };
 
 pub const Setup = struct {
@@ -110,22 +110,22 @@ const Workers = struct {
     }
 
     fn runFetch(workers: *Workers, wanted: Fetch) Io.Cancelable!void {
-        const fetched = fetching.fetch(workers.setup.gpa, workers.engine(wanted.context), wanted.tab.view()) catch |err| switch (err) {
+        const fetched = fetching.fetch(workers.setup.gpa, workers.session(wanted.context), wanted.tab.view()) catch |err| switch (err) {
             error.OutOfMemory => return workers.post(.out_of_memory),
         };
         workers.post(.{ .model = .{ .fetched = .{ .tab = wanted.tab, .generation = wanted.generation, .fetched = fetched } } });
     }
 
     fn runAct(workers: *Workers, wanted: Act) Io.Cancelable!void {
-        const outcome = fetching.act(workers.setup.gpa, workers.engine(wanted.context), wanted.action, &wanted.subject) catch |err| switch (err) {
+        const outcome = fetching.act(workers.setup.gpa, workers.session(wanted.context), wanted.action, &wanted.subject) catch |err| switch (err) {
             error.OutOfMemory => return workers.post(.out_of_memory),
         };
         workers.post(.{ .model = .{ .acted = .{ .tab = wanted.tab, .generation = wanted.generation, .outcome = outcome } } });
     }
 
     /// The model asks nothing of a context that is signed out.
-    fn engine(workers: *const Workers, context: usize) Engine {
-        return workers.setup.choices[context].engine.?;
+    fn session(workers: *const Workers, context: usize) Session {
+        return workers.setup.choices[context].session.?;
     }
 
     fn tick(workers: *Workers) Io.Cancelable!void {

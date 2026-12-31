@@ -7,11 +7,13 @@ const output = @import("output.zig");
 const spec = @import("spec.zig");
 const store_module = @import("../config/store.zig");
 const target_module = @import("../config/target.zig");
+const Answers = @import("confirm.zig").Answers;
 const Args = @import("parse.zig").Args;
 const Client = @import("../rpc/client.zig").Client;
 const Credential = @import("../config/credential.zig").Credential;
 const EngineUrl = @import("../config/engine_url.zig").EngineUrl;
 const Failure = @import("../rpc/failure.zig").Failure;
+const Result = @import("../rpc/client.zig").Result;
 const SecretReader = @import("secret_reader.zig").SecretReader;
 const Transport = @import("../rpc/transport.zig").Transport;
 const Allocator = std.mem.Allocator;
@@ -22,30 +24,48 @@ const Target = target_module.Target;
 const Value = std.json.Value;
 const Writer = std.Io.Writer;
 
-/// The time of day, so a test can choose it.
+/// The time of day and the passing of time, so a test can choose both.
 pub const Clock = struct {
-    context: *const anyopaque,
-    nowMsFn: *const fn (context: *const anyopaque) i64,
+    context: *anyopaque,
+    nowMsFn: *const fn (context: *anyopaque) i64,
+    sleepMsFn: *const fn (context: *anyopaque, ms: u32) error{Canceled}!void,
 
     /// Milliseconds since the Unix epoch.
     pub fn nowMs(clock: Clock) i64 {
         return clock.nowMsFn(clock.context);
     }
+
+    /// Waits. Canceled when the command should stop instead of going on.
+    pub fn sleepMs(clock: Clock, ms: u32) error{Canceled}!void {
+        return clock.sleepMsFn(clock.context, ms);
+    }
 };
 
 /// What a process has, as opposed to what one command line asks for.
 pub const Host = struct {
-    /// Thread-safe, for a command that runs on and must free as it goes.
-    gpa: Allocator,
     io: std.Io,
+    /// For memory to free before the command ends, as in a loop without an end.
+    /// Thread-safe.
+    gpa: Allocator,
     env: *const Environ.Map,
     /// Results only, so that they can be piped.
     stdout: *Writer,
     /// Everything said to the person: errors, warnings, confirmations.
     stderr: *Writer,
     secrets: SecretReader,
+    answers: Answers,
     clock: Clock,
     transport: Transport,
+};
+
+/// One engine and the credential to call it with.
+pub const Session = struct {
+    client: Client,
+    credential: Credential,
+
+    pub fn call(self: Session, arena: Allocator, method: []const u8, args: []const Value) Allocator.Error!Result {
+        return self.client.callSession(arena, self.credential, method, args);
+    }
 };
 
 pub const Invocation = struct {
@@ -60,12 +80,40 @@ pub const Invocation = struct {
     /// Calls a method of the engine's API with the active credential. A failed
     /// call is reported and ends the command.
     pub fn call(ctx: *Invocation, method: []const u8, args: []const Value) Error!Value {
-        const target = try ctx.resolveTarget();
-        const credential = target.credential orelse return ctx.failNotSignedIn(target);
-        const engine = try ctx.client(target.url, credential);
-        return switch (try engine.callSession(ctx.arena, credential, method, args)) {
+        return switch (try ctx.tryCall(method, args)) {
             .ok => |value| value,
             .failure => |failure| ctx.failCall(failure),
+        };
+    }
+
+    /// Calls a method as `call` does, for a command with its own words for a failure.
+    pub fn tryCall(ctx: *Invocation, method: []const u8, args: []const Value) Error!Result {
+        const current = try ctx.session();
+        return current.call(ctx.arena, method, args);
+    }
+
+    /// The active engine and credential, for a command that calls repeatedly.
+    pub fn session(ctx: *Invocation) Error!Session {
+        const target = try ctx.resolveTarget();
+        const credential = target.credential orelse return ctx.failNotSignedIn(target);
+        return .{ .client = try ctx.client(target.url, credential), .credential = credential };
+    }
+
+    /// `fields`, a struct, as an argument for a call. Null fields are left out.
+    pub fn argument(ctx: *Invocation, fields: anytype) Error!Value {
+        const text = try std.json.Stringify.valueAlloc(ctx.arena, fields, .{ .emit_null_optional_fields = false });
+        return std.json.parseFromSliceLeaky(Value, ctx.arena, text, .{}) catch |err| switch (err) {
+            error.OutOfMemory => |oom| oom,
+            else => unreachable, // written just above
+        };
+    }
+
+    /// Reads a result as `T`, which names the fields the command relies on.
+    /// `problem` says what is wrong with a result that is anything else.
+    pub fn read(ctx: *Invocation, comptime T: type, value: Value, problem: []const u8) Error!T {
+        return std.json.parseFromValueLeaky(T, ctx.arena, value, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
+            error.OutOfMemory => |oom| oom,
+            else => ctx.failCall(.{ .protocol = problem }),
         };
     }
 
@@ -160,6 +208,26 @@ pub const Invocation = struct {
         };
     }
 
+    // Reading what the person gave.
+
+    /// The value of `spec.limit_flag`. The engine checks its upper bound.
+    pub fn limit(ctx: *Invocation) Error!?u32 {
+        const text = ctx.args.flag(spec.limit_flag.name) orelse return null;
+        const number = std.fmt.parseInt(u32, text, 10) catch 0;
+        return if (number > 0) number else ctx.failUsage("--limit must be a whole number above 0", .{});
+    }
+
+    /// Reads a file the person named, of at most `max_bytes`.
+    pub fn readFile(ctx: *Invocation, path: []const u8, max_bytes: usize) Error![]const u8 {
+        // A file as large as the limit already counts as too long.
+        return std.Io.Dir.cwd().readFileAlloc(ctx.host.io, path, ctx.arena, .limited(max_bytes + 1)) catch |err| switch (err) {
+            error.OutOfMemory => |oom| oom,
+            error.FileNotFound => ctx.fail("there is no file '{s}'", .{path}),
+            error.StreamTooLong => ctx.fail("'{s}' is larger than {d} MiB, the most this command sends", .{ path, max_bytes / (1024 * 1024) }),
+            else => ctx.fail("cannot read '{s}': {s}", .{ path, @errorName(err) }),
+        };
+    }
+
     // Printing results.
 
     /// Prints any value as JSON, whatever the output format.
@@ -190,7 +258,64 @@ pub const Invocation = struct {
         return ctx.printTable(value, &.{ "FIELD", "VALUE" }, rows);
     }
 
-    // Talking to the person.
+    /// Prints the named fields of one object as `printObject` does, leaving out
+    /// those it lacks. All of them with `--output json`.
+    pub fn printFields(ctx: *Invocation, value: Value, fields: []const []const u8) Error!void {
+        if (value != .object) {
+            return ctx.failCall(.{ .protocol = "the result is not an object" });
+        }
+        var rows: std.ArrayList([]const []const u8) = .empty;
+        for (fields) |field| {
+            const item = value.object.get(field) orelse continue;
+            try rows.append(ctx.arena, try ctx.arena.dupe([]const u8, &.{ field, try output.cellText(ctx.arena, item) }));
+        }
+        return ctx.printTable(value, &.{ "FIELD", "VALUE" }, rows.items);
+    }
+
+    /// Prints a list of objects as a table. The list is the result itself, or
+    /// its field `list_field`.
+    pub fn printList(ctx: *Invocation, value: Value, list_field: ?[]const u8, columns: []const output.Column) Error!void {
+        const items = try ctx.objects(value, list_field);
+        const headers = try ctx.arena.alloc([]const u8, columns.len);
+        for (headers, columns) |*header, column| {
+            header.* = column.header;
+        }
+        const rows = try ctx.arena.alloc([]const []const u8, items.len);
+        for (rows, items) |*row, item| {
+            row.* = try output.columnRow(ctx.arena, item, columns);
+        }
+        return ctx.printTable(value, headers, rows);
+    }
+
+    /// The objects in a result that is a list, or in its field `list_field`.
+    pub fn objects(ctx: *Invocation, value: Value, list_field: ?[]const u8) Error![]const std.json.ObjectMap {
+        const list = if (list_field) |field| list: {
+            break :list if (value == .object) value.object.get(field) orelse .null else .null;
+        } else value;
+        if (list != .array) {
+            return ctx.failCall(.{ .protocol = "the result is not a list" });
+        }
+        const items = try ctx.arena.alloc(std.json.ObjectMap, list.array.items.len);
+        for (items, list.array.items) |*object, item| {
+            if (item != .object) {
+                return ctx.failCall(.{ .protocol = "the result is not a list of objects" });
+            }
+            object.* = item.object;
+        }
+        return items;
+    }
+
+    /// Says what a command changed, or prints the engine's own answer with
+    /// `--output json`.
+    pub fn printDone(ctx: *Invocation, value: Value, comptime format: []const u8, args: anytype) Error!void {
+        switch (ctx.format) {
+            .json => try ctx.printJson(value),
+            .table => try ctx.note(format, args),
+        }
+    }
+
+    // Talking to the person. Text from an engine goes in as "{f}" of
+    // `safe_text.safe`.
 
     /// Confirms something done. Goes to stderr, so results stay clean.
     pub fn note(ctx: *Invocation, comptime format: []const u8, args: anytype) Error!void {

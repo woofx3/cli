@@ -54,6 +54,14 @@ pub const Failure = union(enum) {
         return .{ .remote = remote };
     }
 
+    /// Whether the same call may work later with nothing changed on this side.
+    pub fn isRetryable(failure: Failure) bool {
+        return switch (failure) {
+            .authentication_refused, .registration_refused, .scope_refused, .missing_method, .host_refused => false,
+            .auth_unavailable, .remote, .protocol, .network, .timeout => true,
+        };
+    }
+
     /// Reads the method out of capnweb's `'<method>' is not a function.`
     fn missingMethod(message: []const u8) ?[]const u8 {
         const opened = std.mem.cutPrefix(u8, message, "'") orelse return null;
@@ -77,6 +85,7 @@ pub const Failure = union(enum) {
             .scope_refused => |reason| {
                 try writer.writeAll("the API key does not allow this: ");
                 try safe_text.write(writer, reason);
+                try writer.writeAll("; sign in with a key that has it ('woofx3 keys create --scope' makes one)");
             },
             .auth_unavailable => try writer.writeAll("the engine could not check the credential right now; try again"),
             .missing_method => |method| {
@@ -132,7 +141,10 @@ test "fromRemote tells refusals from other errors" {
             .message = "RegistrationRefused: This engine requires a registration token to register.",
             .expected = .{ .registration_refused = "This engine requires a registration token to register." },
         },
-        .{ .message = "ScopeRefused: needs modules:write", .expected = .{ .scope_refused = "needs modules:write" } },
+        .{
+            .message = "ScopeRefused: skipCurrentAlert requires the scope stream:control",
+            .expected = .{ .scope_refused = "skipCurrentAlert requires the scope stream:control" },
+        },
         .{ .name = "AuthUnavailable", .message = "try again", .expected = .auth_unavailable },
         .{ .name = "TypeError", .message = "'listApiKeys' is not a function.", .expected = .{ .missing_method = "listApiKeys" } },
         .{
@@ -153,6 +165,22 @@ test "fromRemote tells refusals from other errors" {
         const failure: Failure = .fromRemote(.{ .name = case.name, .message = case.message });
         try testing.expectEqualDeep(case.expected, failure);
     }
+}
+
+test "a refused scope is one line that names it" {
+    const failure: Failure = .fromRemote(.{
+        .name = "Error",
+        .message = "ScopeRefused: skipCurrentAlert requires the scope stream:control",
+        .stack = "at x",
+    });
+    var buffer: [256]u8 = undefined;
+    var writer: Writer = .fixed(&buffer);
+    try failure.write(&writer, false);
+    try testing.expectEqualStrings(
+        "the API key does not allow this: skipCurrentAlert requires the scope stream:control; " ++
+            "sign in with a key that has it ('woofx3 keys create --scope' makes one)",
+        writer.buffered(),
+    );
 }
 
 test "write shows the stack only when verbose" {

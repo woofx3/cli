@@ -67,6 +67,19 @@ pub const Args = struct {
         return null;
     }
 
+    /// Every value of a repeatable flag, in the order given.
+    pub fn all(args: Args, arena: Allocator, name: []const u8) Allocator.Error![]const []const u8 {
+        const declared = spec.findFlag(args.verb.flags, name);
+        std.debug.assert(declared != null and declared.?.is_repeatable);
+        var values: std.ArrayList([]const u8) = .empty;
+        for (args.flags) |given| {
+            if (std.mem.eql(u8, given.name, name)) {
+                try values.append(arena, given.value);
+            }
+        }
+        return values.items;
+    }
+
     pub fn has(args: Args, name: []const u8) bool {
         return args.flag(name) != null;
     }
@@ -135,7 +148,7 @@ const Parser = struct {
             return parser.fail("unknown flag '--{s}'", .{name});
         };
         for (parser.flags.items) |given| {
-            if (std.mem.eql(u8, given.name, flag.name)) {
+            if (!flag.is_repeatable and std.mem.eql(u8, given.name, flag.name)) {
                 return parser.fail("--{s} was given twice", .{name});
             }
         }
@@ -221,7 +234,7 @@ const test_nouns = [_]Noun{
             .name = "add",
             .summary = "",
             .positionals = &.{ .{ .name = "name", .summary = "" }, .{ .name = "note", .summary = "", .is_required = false } },
-            .flags = &.{ .{ .name = "label", .value = "<text>", .summary = "" }, .{ .name = "force", .summary = "" } },
+            .flags = &.{ .{ .name = "label", .value = "<text>", .summary = "" }, .{ .name = "force", .summary = "" }, .{ .name = "tag", .value = "<tag>", .summary = "", .is_repeatable = true } },
             .run = unusedRun,
         },
     } } },
@@ -251,6 +264,18 @@ test "parse finds the command and its arguments" {
     const call = (try parse(arena, &test_nouns, &.{ "call", "getEngineInfo" })).command;
     try testing.expectEqualStrings("call", call.noun.name);
     try testing.expectEqualStrings("getEngineInfo", call.args.required("method"));
+}
+
+test "a repeatable flag keeps every value" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    const args = (try parse(arena, &test_nouns, &.{ "context", "add", "home", "--tag", "a", "--label", "x", "--tag=b" })).command.args;
+    const tags = try args.all(arena, "tag");
+    try testing.expectEqual(2, tags.len);
+    try testing.expectEqualStrings("a", tags[0]);
+    try testing.expectEqualStrings("b", tags[1]);
 }
 
 test "parse opens help at the command reached" {

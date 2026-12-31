@@ -181,10 +181,7 @@ fn register(ctx: *Invocation, url: EngineUrl) Error!Credential {
         .failure => |failure| return ctx.failCall(failure),
     };
     const Registered = struct { clientId: []const u8, clientSecret: []const u8 };
-    const registered = std.json.parseFromValueLeaky(Registered, ctx.arena, value, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
-        error.OutOfMemory => |oom| return oom,
-        else => return ctx.failCall(.{ .protocol = "the registration holds no credential" }),
-    };
+    const registered = try ctx.read(Registered, value, "the registration holds no credential");
     const credential: Credential = .{ .client_id = registered.clientId, .client_secret = registered.clientSecret };
     if (!credential.isWellFormed()) {
         return ctx.failCall(.{ .protocol = "the registration holds no usable credential" });

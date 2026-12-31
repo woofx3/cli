@@ -1,25 +1,74 @@
 import { RpcTarget } from "capnweb";
+import type { FakeEngine } from "./engine";
+import { refusal } from "./refusal";
 
-/** What a call changes. Every call has a session of its own, so it lives out here. */
-const workflows = [
-  { id: "workflow-1", name: "Welcome new followers", isEnabled: true, runsToday: 12 },
-  { id: "workflow-2", name: "Raid party", isEnabled: false, runsToday: 0 },
-];
-const apiKeys = [
-  {
-    clientId: "11111111-1111-1111-1111-111111111111",
-    name: "stream deck",
-    scopes: ["stream:read", "stream:control"],
-    createdAt: "2026-12-01T09:00:00.000Z",
-    lastUsedAt: null,
-  },
-];
+const WORKFLOW = {
+  id: "workflow-1",
+  name: "Hello",
+  description: "Says hello",
+  isEnabled: true,
+  definition: null,
+  stats: { runsToday: 1, successRate: 100 },
+  createdAt: "2026-12-30T12:00:00.000Z",
+  updatedAt: "2026-12-31T12:00:00.000Z",
+};
+
+const STREAM_SESSION = {
+  id: "session-1",
+  status: "open",
+  startedAt: "2026-12-31T12:00:00.000Z",
+  endedAt: null,
+  segments: [{ id: "segment-1", startedAt: "2026-12-31T12:00:00.000Z", endedAt: null }],
+};
+
+const EVENT = {
+  id: "event-1",
+  type: "follow.received",
+  source: "twitch",
+  time: "2026-12-31T12:05:00.000Z",
+  platform: "twitch",
+  data: { userName: "friend" },
+};
+
+/** Tries to clear the screen, as a hostile chat message could. */
+const HOSTILE_EVENT = { ...EVENT, id: "event-0", type: "chat\x1b[2J\x07", data: { userName: "mallory" } };
+
+const CONFIG_BUNDLE = {
+  format: "woofx3.config",
+  version: 1,
+  exportedAt: "2026-12-31T12:00:00.000Z",
+  engineVersion: "v0.0.0-fake",
+  includeMembers: false,
+  requires: [],
+  workflows: [],
+  commands: [],
+  groups: [{ name: "vip", description: "" }],
+  resources: [],
+};
 
 /**
  * What a signed-in client can call. Every method here is served: to fake
  * another engine method, add it with the engine's name and result shape.
  */
 export class FakeSession extends RpcTarget {
+  /** `scopes` is what an API key may do, and null for a client that may do everything. */
+  constructor(
+    private readonly engine: FakeEngine,
+    private readonly scopes: string[] | null
+  ) {
+    super();
+  }
+
+  /**
+   * Refuses as the engine does. The methods the tests call with a limited key
+   * check it. `#`, because capnweb serves a method only TypeScript calls private.
+   */
+  #requireScope(call: string, scope: string) {
+    if (this.scopes !== null && !this.scopes.includes(scope)) {
+      throw refusal("ScopeRefused", `${call} requires the scope ${scope}`);
+    }
+  }
+
   getEngineInfo() {
     return {
       engineSceneOverlayBaseUrl: "https://engine.example.com/overlay",
@@ -31,110 +80,6 @@ export class FakeSession extends RpcTarget {
 
   getEngineCapabilities() {
     return { schema: 1, capabilities: ["alerts.replay", "clients.apiKeys"] };
-  }
-
-  getStreamStatus() {
-    return { isLive: true, uptime: "1h 2m", viewerCount: 42, streamTitle: "Building a robot", gameName: "Makers" };
-  }
-
-  getDashboardStats() {
-    return {
-      activeWorkflows: workflows.filter((workflow) => workflow.isEnabled).length,
-      totalWorkflows: workflows.length,
-      installedModules: 1,
-      totalModules: 1,
-      recentEvents: 17,
-    };
-  }
-
-  /** One event tries to clear the screen, as a hostile chat message could. */
-  listEvents() {
-    const event = (id: string, time: string, type: string, data: unknown) => ({
-      id,
-      type,
-      source: "twitch",
-      platform: "twitch",
-      time,
-      data,
-    });
-    return {
-      events: [
-        event("event-2", "2026-12-31T10:05:00.000Z", "follow.received", { userName: "ada" }),
-        event("event-1", "2026-12-31T10:00:00.000Z", "chat\x1b[2J\x1b]0;owned\x07", { userName: "mallory" }),
-      ],
-      nextCursor: null,
-    };
-  }
-
-  getAlertQueue() {
-    return { ok: true, playing: [{ alertId: "alert-1", envelopeId: "envelope-1" }], waiting: [] };
-  }
-
-  listAlerts() {
-    const alert = {
-      id: "alert-1",
-      payload: JSON.stringify({ parameters: { text: "ada followed" } }),
-      workflowId: "",
-      sourceEventId: "event-2",
-      status: "playing",
-      createdAt: "2026-12-31T10:05:00.000000000Z",
-      updatedAt: "2026-12-31T10:05:01.000000000Z",
-    };
-    return { alerts: [alert], totalCount: 1, limit: 50, offset: 0 };
-  }
-
-  skipCurrentAlert() {
-    return { ok: true, skipped: 1 };
-  }
-
-  clearAlertQueue() {
-    return { ok: true, cleared: 0 };
-  }
-
-  getWorkflows() {
-    const rows = workflows.map(({ runsToday, ...workflow }) => ({
-      ...workflow,
-      description: "",
-      definition: null,
-      stats: { runsToday, successRate: 1 },
-      createdAt: "2026-12-01T09:00:00.000Z",
-      updatedAt: "2026-12-30T09:00:00.000Z",
-    }));
-    return { workflows: rows, total: rows.length, page: 1, pageSize: 200 };
-  }
-
-  setWorkflowEnabled(id: string, isEnabled: boolean) {
-    const workflow = workflows.find((candidate) => candidate.id === id);
-    if (!workflow) {
-      throw new Error(`no workflow ${id}`);
-    }
-    workflow.isEnabled = isEnabled;
-    return { id, isEnabled };
-  }
-
-  getModules() {
-    const module = {
-      id: "spotify",
-      name: "spotify",
-      description: "",
-      version: "1.2.0",
-      author: "WoofX3",
-      isInstalled: true,
-      iconUrl: "",
-    };
-    return { modules: [module], total: 1, page: 1, pageSize: 200 };
-  }
-
-  listApiKeys() {
-    return apiKeys;
-  }
-
-  revokeApiKey(clientId: string) {
-    const index = apiKeys.findIndex((key) => key.clientId === clientId);
-    if (index >= 0) {
-      apiKeys.splice(index, 1);
-    }
-    return { revoked: index >= 0 };
   }
 
   echo(value: unknown) {
@@ -155,5 +100,205 @@ export class FakeSession extends RpcTarget {
 
   fail() {
     throw new Error("this method always fails");
+  }
+
+  createApiKey(request: { name: string; scopes: string[] }) {
+    this.#requireScope("createApiKey", "clients:admin");
+    const clientId = crypto.randomUUID();
+    const secret = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex");
+    const createdAt = new Date().toISOString();
+    this.engine.apiKeys.set(clientId, { secret, name: request.name, scopes: request.scopes, createdAt });
+    const apiKey = `wx3_${clientId.replaceAll("-", "")}_${secret}`;
+    return { clientId, name: request.name, scopes: request.scopes, createdAt, apiKey };
+  }
+
+  listApiKeys() {
+    this.#requireScope("listApiKeys", "clients:admin");
+    return [...this.engine.apiKeys].map(([clientId, { name, scopes, createdAt }]) => ({
+      clientId,
+      name,
+      scopes,
+      createdAt,
+      lastUsedAt: null,
+    }));
+  }
+
+  revokeApiKey(clientId: string) {
+    this.#requireScope("revokeApiKey", "clients:admin");
+    return { revoked: this.engine.apiKeys.delete(clientId) };
+  }
+
+  listPendingPairings() {
+    return { ok: true, pairings: [...this.engine.pairings.values()] };
+  }
+
+  lookupPairing(request: { userCode: string }) {
+    const pairing = this.engine.pairings.get(request.userCode.replaceAll("-", ""));
+    return pairing ? { ok: true, pairing } : { ok: false, code: "not_found" };
+  }
+
+  decidePairing(request: { pairingId: string; decision: "approve" | "deny" }) {
+    for (const [code, pairing] of this.engine.pairings) {
+      if (pairing.pairingId === request.pairingId) {
+        this.engine.pairings.delete(code);
+        return { ok: true };
+      }
+    }
+    return { ok: false, code: "not_found" };
+  }
+
+  listEngineModules() {
+    return [
+      {
+        name: "Deck",
+        version: "1.0.0",
+        state: "active",
+        createdByType: "USER",
+        moduleId: "deck",
+        moduleKey: "deck:1.0.0:0123456",
+        manifest: null,
+      },
+    ];
+  }
+
+  getModules(query: { page: number; pageSize: number }) {
+    const module = { id: "deck", name: "deck", description: "", version: "1.0.0", author: "WoofX3", isInstalled: true, iconUrl: "" };
+    return { modules: [module], total: 1, page: query.page, pageSize: query.pageSize };
+  }
+
+  installModuleZip(fileName: string, zipBase64: string) {
+    return { success: true, message: `${fileName} holds ${Buffer.from(zipBase64, "base64").length} bytes` };
+  }
+
+  uninstallModule(moduleKey: string) {
+    if (moduleKey !== "deck:1.0.0:0123456") {
+      throw new Error(`uninstallModule: no module found for moduleKey "${moduleKey}"`);
+    }
+    return { requested: true };
+  }
+
+  getWorkflows(query: { page: number; pageSize: number }) {
+    return { workflows: [{ ...WORKFLOW, isEnabled: this.engine.isWorkflowEnabled }], total: 1, page: query.page, pageSize: query.pageSize };
+  }
+
+  getWorkflow(id: string) {
+    return id === WORKFLOW.id ? WORKFLOW : null;
+  }
+
+  setWorkflowEnabled(id: string, isEnabled: boolean) {
+    this.engine.isWorkflowEnabled = isEnabled;
+    return { id, isEnabled };
+  }
+
+  getWorkflowRuns() {
+    return [
+      {
+        id: "run-1",
+        workflowId: WORKFLOW.id,
+        workflowName: WORKFLOW.name,
+        status: "completed",
+        startedAt: "2026-12-31T12:00:00.000Z",
+        duration: 12,
+        trigger: "manual",
+      },
+    ];
+  }
+
+  triggerWorkflowByName(
+    workflowNameOrId: string,
+    _parameters?: Record<string, string>,
+    _userId?: string | null,
+    _triggerId?: string | null,
+    _triggeredBy?: string | null,
+    options?: { triggerData?: Record<string, unknown> }
+  ) {
+    const status = options?.triggerData ? "started" : "requested";
+    return { executionId: "", status, message: `Requested a run of "${workflowNameOrId}"`, triggerId: "trigger-1" };
+  }
+
+  getDashboardStats() {
+    return { activeWorkflows: 1, totalWorkflows: 1, installedModules: 1, totalModules: 1, recentEvents: 17 };
+  }
+
+  getStreamStatus() {
+    return { isLive: true, uptime: "1h", viewerCount: 7 };
+  }
+
+  listStreamSessions() {
+    return { sessions: [STREAM_SESSION], total: 1, limit: 50, offset: 0 };
+  }
+
+  getStreamSession(id: string) {
+    return id === STREAM_SESSION.id ? STREAM_SESSION : null;
+  }
+
+  getStreamSessionTotals(sessionId: string) {
+    return { sessionId, bits: 100, cheers: 1, follows: 2, peakViewers: 9, averageViewers: 7 };
+  }
+
+  listEvents() {
+    return { events: [EVENT, HOSTILE_EVENT], nextCursor: null };
+  }
+
+  listAlerts() {
+    const payload = JSON.stringify({ id: "envelope-1", parameters: { text: "Thanks!" } });
+    const alert = { id: "alert-1", payload, workflowId: "", sourceEventId: "", status: "completed", createdAt: "2026-12-31T12:05:00.000000000Z" };
+    return { alerts: [alert], totalCount: 1, limit: 50, offset: 0 };
+  }
+
+  getAlertQueue() {
+    return { ok: true, playing: [], waiting: [{ alertId: "alert-2", envelopeId: "envelope-2" }] };
+  }
+
+  skipCurrentAlert() {
+    this.#requireScope("skipCurrentAlert", "stream:control");
+    return { ok: true, skipped: 1 };
+  }
+
+  clearAlertQueue() {
+    return { ok: true, cleared: 1 };
+  }
+
+  replayAlert(id: string) {
+    return id === "alert-1" ? { ok: true, replayEnvelopeId: "envelope-3" } : { ok: false, reason: "no such alert" };
+  }
+
+  twitchSendChatMessage(_params: { message: string }) {
+    return { ok: true, body: { data: [{ message_id: "message-1", is_sent: true }] } };
+  }
+
+  twitchSendChatAnnouncement(_params: { message: string }) {
+    return { ok: true, body: null };
+  }
+
+  twitchGetUsers(params: { login?: string }) {
+    return { ok: true, body: { data: params.login === "friend" ? [{ id: "42", login: "friend" }] : [] } };
+  }
+
+  twitchSendShoutout(_params: { to_broadcaster_id: string }) {
+    return { ok: true, body: null };
+  }
+
+  exportConfig() {
+    return CONFIG_BUNDLE;
+  }
+
+  previewImport(bundle: typeof CONFIG_BUNDLE) {
+    const items = bundle.groups.map(({ name }) => ({ kind: "group", key: name, action: "create", targetName: name, reasons: [] }));
+    return { onConflict: "skip", applyMembers: false, items, summary: { create: items.length }, missingModules: [] };
+  }
+
+  importConfig(bundle: typeof CONFIG_BUNDLE) {
+    const items = bundle.groups.map(({ name }) => ({ kind: "group", key: name, action: "create", outcome: "created" }));
+    return { items, summary: { created: items.length, failed: 0 } };
+  }
+
+  listLogFiles() {
+    return [{ name: "api_20261231_1200.log", service: "api", sizeBytes: 12, modifiedAt: "2026-12-31T12:00:00.000Z" }];
+  }
+
+  queryLogs() {
+    const record = { cursor: "c", timestamp: "2026-12-31T12:00:00.000Z", service: "api", level: "info", message: "ready" };
+    return { records: [{ ...record, metadata: {} }], nextCursor: null };
   }
 }

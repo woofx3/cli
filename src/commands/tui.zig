@@ -79,7 +79,7 @@ fn makeChoice(ctx: *Invocation, name: []const u8, url: EngineUrl, credential: ?C
             .is_exposed = url.is_exposed,
             .is_signed_in = credential != null,
         },
-        .engine = if (credential) |known| .{
+        .session = if (credential) |known| .{
             .client = .{ .transport = ctx.host.transport, .url = url, .timeout = options.request_timeout },
             .credential = known,
         } else null,
@@ -96,7 +96,7 @@ fn expectChoices(harness: *Harness, argv: []const []const u8, chosen: usize, exp
     const choices, const choice = try listChoices(&ctx, try ctx.resolveTarget(), .{});
     var text: std.Io.Writer.Allocating = .init(harness.arena());
     for (choices) |item| {
-        const id = if (item.engine) |engine| engine.credential.client_id else "-";
+        const id = if (item.session) |session| session.credential.client_id else "-";
         try text.writer.print("{s} {s} {s}\n", .{ item.context.name, item.context.address, id });
     }
     try testing.expectEqualStrings(expected, text.written());

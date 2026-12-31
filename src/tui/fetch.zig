@@ -4,24 +4,17 @@
 const std = @import("std");
 const view_module = @import("view.zig");
 const Action = view_module.Action;
-const Client = @import("../rpc/client.zig").Client;
-const Credential = @import("../config/credential.zig").Credential;
 const Failure = @import("../rpc/failure.zig").Failure;
 const Part = view_module.Part;
 const Row = view_module.Row;
 const Section = view_module.Section;
+const Session = @import("../cli/invocation.zig").Session;
 const Subject = view_module.Subject;
 const Text = view_module.Text;
 const View = view_module.View;
 const Allocator = std.mem.Allocator;
 const Value = std.json.Value;
 const Writer = std.Io.Writer;
-
-/// A signed-in engine.
-pub const Engine = struct {
-    client: Client,
-    credential: Credential,
-};
 
 /// What came of fetching a view. Whoever holds it frees it.
 pub const Fetched = struct {
@@ -86,19 +79,19 @@ pub const Outcome = struct {
 /// One line for the person, cut to a length no terminal needs more than.
 pub const Message = Text(300);
 
-pub fn fetch(gpa: Allocator, engine: Engine, view: *const View) Allocator.Error!Fetched {
+pub fn fetch(gpa: Allocator, session: Session, view: *const View) Allocator.Error!Fetched {
     var arena_state: std.heap.ArenaAllocator = .init(gpa);
     errdefer arena_state.deinit();
-    const content = try fetchContent(arena_state.allocator(), engine, view);
+    const content = try fetchContent(arena_state.allocator(), session, view);
     return .{ .arena = arena_state, .content = content };
 }
 
-fn fetchContent(arena: Allocator, engine: Engine, view: *const View) Allocator.Error!Fetched.Content {
+fn fetchContent(arena: Allocator, session: Session, view: *const View) Allocator.Error!Fetched.Content {
     const sections = try arena.alloc(Section, view.parts.len);
     var first_failure: ?Failure = null;
     var is_all_failed = true;
     for (sections, view.parts) |*section, part| {
-        section.* = try fetchPart(arena, engine, part);
+        section.* = try fetchPart(arena, session, part);
         switch (section.*) {
             .table => is_all_failed = false,
             .failure => |failure| {
@@ -122,12 +115,12 @@ pub fn isAboutEngine(failure: Failure) bool {
     };
 }
 
-fn fetchPart(arena: Allocator, engine: Engine, part: Part) Allocator.Error!Section {
+fn fetchPart(arena: Allocator, session: Session, part: Part) Allocator.Error!Section {
     const args = std.json.parseFromSliceLeaky([]const Value, arena, part.args, .{}) catch |err| switch (err) {
         error.OutOfMemory => |oom| return oom,
         else => unreachable, // the declarations are checked by a test below
     };
-    const result = switch (try engine.client.callSession(arena, engine.credential, part.method, args)) {
+    const result = switch (try session.call(arena, part.method, args)) {
         .ok => |result| result,
         .failure => |failure| return .{ .failure = failure },
     };
@@ -140,21 +133,21 @@ fn fetchPart(arena: Allocator, engine: Engine, part: Part) Allocator.Error!Secti
 
 const unexpected_shape: Failure = .{ .protocol = "the result does not have the expected form" };
 
-pub fn act(gpa: Allocator, engine: Engine, action: *const Action, subject: *const Subject) Allocator.Error!Outcome {
+pub fn act(gpa: Allocator, session: Session, action: *const Action, subject: *const Subject) Allocator.Error!Outcome {
     var arena_state: std.heap.ArenaAllocator = .init(gpa);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     var text: Writer.Allocating = .init(arena);
-    const kind = actOn(arena, &text.writer, engine, action, subject) catch |err| switch (err) {
+    const kind = actOn(arena, &text.writer, session, action, subject) catch |err| switch (err) {
         // An allocating writer fails for one reason.
         error.OutOfMemory, error.WriteFailed => return error.OutOfMemory,
     };
     return .{ .kind = kind, .message = .cut(text.written()) };
 }
 
-fn actOn(arena: Allocator, writer: *Writer, engine: Engine, action: *const Action, subject: *const Subject) (Allocator.Error || Writer.Error)!Outcome.Kind {
+fn actOn(arena: Allocator, writer: *Writer, session: Session, action: *const Action, subject: *const Subject) (Allocator.Error || Writer.Error)!Outcome.Kind {
     const args = try action.args(arena, subject);
-    const failure: Failure = switch (try engine.client.callSession(arena, engine.credential, action.method, args)) {
+    const failure: Failure = switch (try session.call(arena, action.method, args)) {
         .ok => |result| if (action.report(arena, writer, subject, result)) |_| {
             return .done;
         } else |err| switch (err) {
@@ -211,7 +204,7 @@ const Fixture = struct {
         fixture.arena_state.deinit();
     }
 
-    fn engine(fixture: *Fixture) Engine {
+    fn session(fixture: *Fixture) Session {
         const url: EngineUrl = .{ .text = "http://127.0.0.1:5050", .is_exposed = false };
         return .{
             .client = .{ .transport = fixture.fake.transport(), .url = url },
@@ -233,7 +226,7 @@ test "a view is fetched part by part" {
     var fixture: Fixture = undefined;
     fixture.init(&.{ status_reply, events_reply });
     defer fixture.deinit();
-    const fetched = try fetch(testing.allocator, fixture.engine(), Tab.stream.view());
+    const fetched = try fetch(testing.allocator, fixture.session(), Tab.stream.view());
     defer fetched.deinit();
 
     try testing.expectEqual(2, fetched.rowCount());
@@ -248,7 +241,7 @@ test "a part that fails leaves the others standing" {
     var fixture: Fixture = undefined;
     fixture.init(&.{ status_reply, refusedScope("listEvents", "stream:read") });
     defer fixture.deinit();
-    const fetched = try fetch(testing.allocator, fixture.engine(), Tab.stream.view());
+    const fetched = try fetch(testing.allocator, fixture.session(), Tab.stream.view());
     defer fetched.deinit();
     try testing.expect(fetched.content.sections[0] == .table);
     try testing.expect(fetched.content.sections[1].failure == .scope_refused);
@@ -272,7 +265,7 @@ test "failures of a whole view" {
         var fixture: Fixture = undefined;
         fixture.init(case.replies);
         defer fixture.deinit();
-        const fetched = try fetch(testing.allocator, fixture.engine(), Tab.stream.view());
+        const fetched = try fetch(testing.allocator, fixture.session(), Tab.stream.view());
         defer fetched.deinit();
         try testing.expectEqual(case.expected, std.meta.activeTag(fetched.content.failure));
         try testing.expectEqual(0, fetched.rowCount());
@@ -306,7 +299,7 @@ test act {
         var fixture: Fixture = undefined;
         fixture.init(&.{case.reply});
         defer fixture.deinit();
-        const outcome = try act(testing.allocator, fixture.engine(), &Tab.workflows.view().actions[0], &Subject.init("w1", "Welcome").?);
+        const outcome = try act(testing.allocator, fixture.session(), &Tab.workflows.view().actions[0], &Subject.init("w1", "Welcome").?);
         try testing.expectEqual(case.kind, outcome.kind);
         try testing.expectEqualStrings(case.message, outcome.message.slice());
         try testing.expect(std.mem.find(u8, fixture.fake.requests.items[0], "[\"setWorkflowEnabled\"],[\"w1\",true]") != null);

@@ -1,16 +1,15 @@
 import { RpcTarget } from "capnweb";
+import type { FakeEngine } from "./engine";
 import { CLIENT_ID, CLIENT_SECRET, REGISTRATION_TOKEN } from "./fixtures";
+import { refusal } from "./refusal";
 import { FakeSession } from "./session";
-
-/** An error the way the engine throws a refusal: its marker is the name and starts the message. */
-function refusal(marker: string, reason: string): Error {
-  const error = new Error(`${marker}: ${reason}`);
-  error.name = marker;
-  return error;
-}
 
 /** What anyone can call before signing in. Refusals use the engine's own words. */
 export class FakeGateway extends RpcTarget {
+  constructor(private readonly engine: FakeEngine) {
+    super();
+  }
+
   ping() {
     return { status: "ok" };
   }
@@ -26,9 +25,13 @@ export class FakeGateway extends RpcTarget {
   }
 
   authenticate(clientId: string, clientSecret: string) {
-    if (clientId !== CLIENT_ID || clientSecret !== CLIENT_SECRET) {
+    if (clientId === CLIENT_ID && clientSecret === CLIENT_SECRET) {
+      return new FakeSession(this.engine, null);
+    }
+    const key = this.engine.apiKeys.get(clientId);
+    if (key?.secret !== clientSecret) {
       throw refusal("AuthenticationRefused", "Invalid client credentials");
     }
-    return new FakeSession();
+    return new FakeSession(this.engine, key.scopes);
   }
 }

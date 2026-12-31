@@ -155,6 +155,81 @@ run 1 engine info </dev/null
 stderr_has "chmod 600"
 chmod 600 "$WOOFX3_CONFIG_DIR/credentials.json"
 
+run 0 keys create --name deck --scope stream:read </dev/null
+stderr_has "will not be shown again"
+deck_key=$(awk '$1 == "apiKey" { print $2 }' "$work/stdout")
+deck_id=$(awk '$1 == "clientId" { print $2 }' "$work/stdout")
+run 0 keys list </dev/null
+stdout_has "$deck_id"
+if grep -qF "$deck_key" "$work/stdout"; then
+  fail "'woofx3 keys list' printed the key"
+fi
+
+run 0 auth login --context deck --engine-url "$url" --key-stdin <<<"$deck_key"
+run 0 stream status --context deck </dev/null
+stdout_has "viewerCount  7"
+run 1 alerts skip --context deck </dev/null
+stderr_has "the API key does not allow this: skipCurrentAlert requires the scope stream:control;"
+run 1 keys revoke "$deck_id" </dev/null
+stderr_has "add --yes"
+run 0 keys revoke "$deck_id" --yes </dev/null
+run 1 keys revoke "$deck_id" --yes </dev/null
+run 1 stream status --context deck </dev/null
+stderr_has "the engine refused the credential"
+
+run 0 pairing list </dev/null
+stdout_has "https://app.example.com"
+run 0 pairing approve BCDF-GHJK --yes </dev/null
+stderr_has "let in 'Chrome on Windows'"
+run 1 pairing deny BCDF-GHJK </dev/null
+stderr_has "nothing is waiting with that code"
+
+run 0 modules list </dev/null
+stdout_has "deck"
+printf 'PK' >"$work/deck.zip"
+run 0 modules install --file "$work/deck.zip" --output json </dev/null
+stdout_has "deck.zip holds 2 bytes"
+run 0 modules uninstall Deck --yes </dev/null
+
+run 0 workflows list </dev/null
+stdout_has "workflow-1  Hello"
+run 0 workflows disable workflow-1 </dev/null
+run 0 workflows run Hello --payload '{"list": [1]}' --output json </dev/null
+stdout_has '"status": "started"'
+run 0 workflows runs </dev/null
+stdout_has "completed"
+
+run 0 stream session session-1 </dev/null
+stdout_has "peakViewers     9"
+run 0 stream events </dev/null
+stdout_has 'follow.received  twitch  {"userName":"friend"}'
+# timeout reports 124 for a command it had to interrupt.
+run_followed=0
+timeout --signal=INT 2 "$woofx3" stream events --follow >"$work/stdout" 2>"$work/stderr" || run_followed=$?
+[[ "$run_followed" == 124 ]] || fail "'stream events --follow' ended by itself with $run_followed"
+[[ "$(grep -c "follow.received" "$work/stdout")" == 1 ]] || fail "expected the event once"
+[[ ! -s "$work/stderr" ]] || fail "expected nothing on stderr"
+
+run 0 alerts list </dev/null
+stdout_has "Thanks!"
+run 0 alerts queue </dev/null
+stdout_has "waiting  alert-2"
+run 1 alerts replay alert-9 </dev/null
+stderr_has "no such alert"
+run 0 chat send "hello" </dev/null
+run 0 chat shoutout @friend </dev/null
+
+run 0 config export --file "$work/backup.json" </dev/null
+run 0 config import "$work/backup.json" --preview </dev/null
+stdout_has "vip   create"
+run 0 config import "$work/backup.json" --yes </dev/null
+stdout_has "created"
+
+run 0 logs files </dev/null
+stdout_has "api_20261231_1200.log"
+run 0 logs query --level info </dev/null
+stdout_has "ready"
+
 run 1 tui </dev/null
 stderr_has "needs a terminal"
 bun "$fake_engine/tui.ts" "$woofx3"

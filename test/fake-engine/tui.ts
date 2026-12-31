@@ -1,6 +1,6 @@
 // Drives `woofx3 tui` in a pseudo-terminal, reading its screen through a real
 // terminal emulator. Usage: bun tui.ts <path to the woofx3 binary>
-// The caller has signed in to a running fake engine.
+// The caller has signed in to a running fake engine and disabled its workflow.
 
 import { Terminal } from "@xterm/headless";
 
@@ -100,22 +100,22 @@ const session = new Session(binary);
 await session.waitFor("Events, 24 h");
 show("overview", await session.waitFor("  ok  updated"));
 session.press("2");
-show("stream", await session.waitFor("chat?[2J?]0;owned?"));
+show("stream", await session.waitFor("chat?[2J?"));
 session.press("\t");
-await session.waitFor("ada followed");
+await session.waitFor("Thanks!");
 session.press("\t");
-show("workflows", await session.waitFor("Raid party"));
-session.press("je");
-show("question", await session.waitFor("Enable the workflow 'Raid party'?"));
+show("workflows", await session.waitFor("off    Hello"));
+session.press("e");
+show("question", await session.waitFor("Enable the workflow 'Hello'?"));
 session.press("n");
 await session.waitFor("Canceled, nothing was changed.");
 session.press("ey");
-await session.waitFor("The workflow 'Raid party' is enabled.");
-await session.waitFor("on     Raid party");
+await session.waitFor("The workflow 'Hello' is enabled.");
+await session.waitFor("on     Hello");
 session.press("5");
-await session.waitFor("spotify");
+await session.waitFor("WoofX3");
 session.press("6");
-await session.waitFor("stream deck");
+await session.waitFor("This engine has no API keys.");
 session.press("?");
 await session.waitFor("choose another engine");
 // A key sent right behind Escape would read as Alt and that key.
