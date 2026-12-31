@@ -39,7 +39,7 @@ const code_len = 8;
 pub fn obtainCredential(ctx: *Invocation, url: EngineUrl, scopes: []const []const u8) Error!Credential {
     const description = try chooseDescription(ctx);
     var seed: [Verifier.seed_len]u8 = undefined;
-    ctx.host.io.randomSecure(&seed) catch return ctx.fail("the system has no random numbers to sign in with", .{});
+    ctx.host.entropy.fill(&seed) catch return ctx.fail("the system has no random numbers to sign in with", .{});
     const verifier: Verifier = .init(seed);
 
     if (url.is_exposed) {

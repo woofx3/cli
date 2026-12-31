@@ -49,6 +49,16 @@ pub const Clock = struct {
     }
 };
 
+/// Random bytes fit for a secret, so a test can choose them.
+pub const Entropy = struct {
+    context: *anyopaque,
+    fillFn: *const fn (context: *anyopaque, buffer: []u8) error{Unavailable}!void,
+
+    pub fn fill(entropy: Entropy, buffer: []u8) error{Unavailable}!void {
+        return entropy.fillFn(entropy.context, buffer);
+    }
+};
+
 /// What a process has, as opposed to what one command line asks for.
 pub const Host = struct {
     io: std.Io,
@@ -65,6 +75,7 @@ pub const Host = struct {
     secrets: SecretReader,
     answers: Answers,
     clock: Clock,
+    entropy: Entropy,
     transport: Transport,
 };
 
