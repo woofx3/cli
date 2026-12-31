@@ -1,6 +1,6 @@
 .{
     .name = .woofx3,
-    .version = "0.2.0",
+    .version = "0.2.1",
     .fingerprint = 0xcbaebe69890676cd,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
