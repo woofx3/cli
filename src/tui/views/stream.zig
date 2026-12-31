@@ -69,10 +69,10 @@ const testing = std.testing;
 const expectCells = @import("../testing.zig").expectCells;
 
 test readStatus {
-    try expectCells(readStatus, "{\"isLive\":false,\"uptime\":\"\",\"viewerCount\":0}", "Status|offline\n");
+    try expectCells(readStatus, "{\"isLive\":false,\"uptime\":\"00:00:00\",\"viewerCount\":0}", "Status|offline\n");
     try expectCells(readStatus,
-        \\{"isLive":true,"uptime":"1h 2m","viewerCount":42,"streamTitle":"Building","startedAt":"x"}
-    , "Status|live\nUptime|1h 2m\nViewers|42\nTitle|Building\nCategory|-\n");
+        \\{"isLive":true,"uptime":"01:02:03","viewerCount":42,"streamTitle":"Building","startedAt":"x"}
+    , "Status|live\nUptime|01:02:03\nViewers|42\nTitle|Building\nCategory|-\n");
     try testing.expectError(error.UnexpectedShape, expectCells(readStatus, "{\"isLive\":\"yes\"}", ""));
 }
 

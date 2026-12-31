@@ -64,7 +64,7 @@ fn show(ctx: *Invocation) spec.Error!void {
     if (value == .null) {
         return ctx.fail("there is no workflow with the id '{s}'; see 'woofx3 workflows list'", .{id});
     }
-    try ctx.printFields(value, &.{ "id", "name", "description", "isEnabled", "createdAt", "updatedAt", "stats" });
+    try ctx.printFields(value, &.{ "id", "name", "description", "isEnabled", "createdAt", "updatedAt" });
 }
 
 fn enable(ctx: *Invocation) spec.Error!void {

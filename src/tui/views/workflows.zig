@@ -31,7 +31,6 @@ fn readWorkflows(arena: Allocator, result: Value) view_module.ReadError!view_mod
             id: []const u8,
             name: []const u8,
             isEnabled: bool,
-            stats: struct { runsToday: u64 = 0, successRate: f64 = 0 } = .{},
             updatedAt: []const u8 = "",
         },
         total: u64,
@@ -47,14 +46,13 @@ fn readWorkflows(arena: Allocator, result: Value) view_module.ReadError!view_mod
             .cells = try arena.dupe([]const u8, &.{
                 if (workflow.isEnabled) "on" else "off",
                 workflow.name,
-                try std.fmt.allocPrint(arena, "{d}", .{workflow.stats.runsToday}),
                 try view_module.utcTime(arena, workflow.updatedAt),
             }),
             .subject = subject,
         };
     }
     return .{
-        .columns = &.{ "STATE", "NAME", "RUNS TODAY", "CHANGED (UTC)" },
+        .columns = &.{ "STATE", "NAME", "CHANGED (UTC)" },
         .rows = rows,
         .total = page.total,
         .empty = "This engine has no workflows.",
@@ -85,10 +83,10 @@ const expectCells = @import("../testing.zig").expectCells;
 test readWorkflows {
     try expectCells(readWorkflows,
         \\{"workflows":[
-        \\  {"id":"w1","name":"Welcome","isEnabled":true,"definition":null,"stats":{"runsToday":3,"successRate":0.5},"updatedAt":"2026-12-31T10:00:00.000Z"},
+        \\  {"id":"w1","name":"Welcome","isEnabled":true,"definition":null,"stats":{"runsToday":0,"successRate":100},"updatedAt":"2026-12-31T10:00:00.000Z"},
         \\  {"id":"w2","name":"Raid","isEnabled":false}
         \\],"total":2,"page":1,"pageSize":200}
-    , "on|Welcome|3|2026-12-31 10:00:00\noff|Raid|0|\n");
+    , "on|Welcome|2026-12-31 10:00:00\noff|Raid|\n");
     try expectCells(readWorkflows, "{\"workflows\":[],\"total\":0}", "This engine has no workflows.");
 }
 

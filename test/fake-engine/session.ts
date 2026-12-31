@@ -5,12 +5,22 @@ import { refusal } from "./refusal";
 const WORKFLOW = {
   id: "workflow-1",
   name: "Hello",
-  description: "Says hello",
+  description: "",
   isEnabled: true,
-  definition: null,
-  stats: { runsToday: 1, successRate: 100 },
+  definition: {
+    id: "workflow-1",
+    name: "Hello",
+    description: "",
+    trigger: { type: "event", event: "follow.received" },
+    tasks: [{ id: "task-1", type: "log", parameters: { message: "hello" } }],
+  },
+  revision: 1,
+  /** The engine does not count runs: it answers with these for every workflow. */
+  stats: { runsToday: 0, successRate: 100 },
   createdAt: "2026-12-30T12:00:00.000Z",
   updatedAt: "2026-12-31T12:00:00.000Z",
+  taxonomy: [],
+  groupIds: [],
 };
 
 const STREAM_SESSION = {
@@ -28,6 +38,31 @@ const EVENT = {
   time: "2026-12-31T12:05:00.000Z",
   platform: "twitch",
   data: { userName: "friend" },
+};
+
+/** As the engine's alert step builds it; it is stored as text. */
+const ALERT_ENVELOPE = {
+  event: EVENT,
+  id: "envelope-1",
+  parameters: {
+    layout: { behaviors: {}, layout: { height: 1080, width: 1920 }, widgets: { text: { widget: "woofx3:widget:text" } } },
+    target: "",
+  },
+};
+
+const ALERT = {
+  id: "alert-1",
+  payload: JSON.stringify(ALERT_ENVELOPE),
+  workflowId: "",
+  sourceEventId: EVENT.id,
+  status: "completed",
+  version: 3,
+  envelopeId: ALERT_ENVELOPE.id,
+  dispatchedAt: "2026-12-31T12:05:00.622296000Z",
+  playedAt: "2026-12-31T12:05:01.000000000Z",
+  completedAt: "2026-12-31T12:05:06.000000000Z",
+  createdAt: "2026-12-31T12:05:00.622296000Z",
+  updatedAt: "2026-12-31T12:05:06.000000000Z",
 };
 
 /** Tries to clear the screen, as a hostile chat message could. */
@@ -168,7 +203,7 @@ export class FakeSession extends RpcTarget {
   }
 
   getModules(query: { page: number; pageSize: number }) {
-    const module = { id: "deck", name: "deck", description: "", version: "1.0.0", author: "WoofX3", isInstalled: true, iconUrl: "" };
+    const module = { id: "deck", name: "deck", description: "", taxonomy: ["system"], version: "1.0.0", author: "WoofX3", isInstalled: true, iconUrl: "" };
     return { modules: [module], total: 1, page: query.page, pageSize: query.pageSize };
   }
 
@@ -206,6 +241,7 @@ export class FakeSession extends RpcTarget {
         startedAt: "2026-12-31T12:00:00.000Z",
         duration: 12,
         trigger: "manual",
+        error: "",
       },
     ];
   }
@@ -227,7 +263,7 @@ export class FakeSession extends RpcTarget {
   }
 
   getStreamStatus() {
-    return { isLive: true, uptime: "1h", viewerCount: 7 };
+    return { isLive: true, uptime: "01:00:00", viewerCount: 7 };
   }
 
   listStreamSessions() {
@@ -239,7 +275,19 @@ export class FakeSession extends RpcTarget {
   }
 
   getStreamSessionTotals(sessionId: string) {
-    return { sessionId, bits: 100, cheers: 1, follows: 2, peakViewers: 9, averageViewers: 7 };
+    return {
+      sessionId,
+      bits: 100,
+      cheers: 1,
+      subs: 0,
+      giftedSubs: 0,
+      follows: 2,
+      raids: 0,
+      raiders: 0,
+      peakViewers: 9,
+      averageViewers: 7,
+      viewerSampleMinutes: 60,
+    };
   }
 
   listEvents() {
@@ -247,9 +295,7 @@ export class FakeSession extends RpcTarget {
   }
 
   listAlerts() {
-    const payload = JSON.stringify({ id: "envelope-1", parameters: { text: "Thanks!" } });
-    const alert = { id: "alert-1", payload, workflowId: "", sourceEventId: "", status: "completed", createdAt: "2026-12-31T12:05:00.000000000Z" };
-    return { alerts: [alert], totalCount: 1, limit: 50, offset: 0 };
+    return { alerts: [ALERT], totalCount: 1, limit: 50, offset: 0 };
   }
 
   getAlertQueue() {

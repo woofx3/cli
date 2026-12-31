@@ -97,12 +97,12 @@ function show(title: string, screen: string) {
 }
 
 const session = new Session(binary);
-await session.waitFor("Events, 24 h");
+await session.waitFor("Viewer events, 24 h");
 show("overview", await session.waitFor("  ok  updated"));
 session.press("2");
 show("stream", await session.waitFor("chat?[2J?"));
 session.press("\t");
-await session.waitFor("Thanks!");
+show("alerts", await session.waitFor('completed  follow.received  {"userName":"friend"}'));
 session.press("\t");
 show("workflows", await session.waitFor("off    Hello"));
 session.press("e");
@@ -126,7 +126,7 @@ await session.expectEnd(0);
 console.log("ok: woofx3 tui, quit");
 
 const terminated = new Session(binary);
-await terminated.waitFor("Events, 24 h");
+await terminated.waitFor("Viewer events, 24 h");
 terminated.terminate();
 await terminated.expectEnd(128 + 15);
 console.log("ok: woofx3 tui, terminated");
