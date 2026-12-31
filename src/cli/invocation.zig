@@ -326,6 +326,15 @@ pub const Invocation = struct {
         try ctx.host.stderr.print("warning: " ++ format ++ "\n", args);
     }
 
+    /// Says that a command which calls repeatedly goes on after `failure`. The
+    /// caller says it once, not at every try while the engine is away.
+    pub fn warnStillTrying(ctx: *Invocation, failure: Failure) Error!void {
+        try ctx.host.stderr.writeAll("warning: ");
+        try failure.write(ctx.host.stderr, false);
+        try ctx.host.stderr.writeAll("; still trying\n");
+        try ctx.host.stderr.flush();
+    }
+
     /// Reports why the command failed. Use as `return ctx.fail(...)`.
     pub fn fail(ctx: *Invocation, comptime format: []const u8, args: anytype) Error {
         try ctx.host.stderr.print("error: " ++ format ++ "\n", args);

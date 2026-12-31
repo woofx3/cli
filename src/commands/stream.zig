@@ -139,13 +139,9 @@ fn follow(ctx: *Invocation) spec.Error!void {
                 if (!failure.isRetryable()) {
                     return ctx.failCall(failure);
                 }
-                // Said once, not at every poll while the engine is away.
                 if (!is_interrupted) {
                     is_interrupted = true;
-                    try ctx.host.stderr.writeAll("warning: ");
-                    try failure.write(ctx.host.stderr, false);
-                    try ctx.host.stderr.writeAll("; still trying\n");
-                    try ctx.host.stderr.flush();
+                    try ctx.warnStillTrying(failure);
                 }
             },
         }
