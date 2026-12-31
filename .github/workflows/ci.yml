@@ -1,0 +1,77 @@
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  ZIG_VERSION: 0.17.1
+
+jobs:
+  test:
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - run: zig fmt --check build.zig build.zig.zon src
+      - run: zig build test --summary all
+
+  integration:
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - run: bun install --frozen-lockfile
+        working-directory: test/fake-engine
+      - run: bun run check
+        working-directory: test/fake-engine
+      - run: zig build integration
+
+  build:
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86_64-linux-musl, aarch64-linux-musl, x86_64-windows]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          cache-key: ${{ matrix.target }}
+      - run: zig build -Dtarget=${{ matrix.target }} -Doptimize=ReleaseSafe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: woofx3-${{ matrix.target }}
+          path: |
+            zig-out/bin/woofx3
+            zig-out/bin/woofx3.exe
+          if-no-files-found: error
+
+  windows:
+    runs-on: blacksmith-2vcpu-windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - run: zig build test --summary all
