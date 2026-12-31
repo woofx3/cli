@@ -8,6 +8,13 @@ const StdinSecrets = @import("cli/secret_reader.zig").StdinSecrets;
 
 const stream_buffer_len = 4096;
 
+pub const panic = @import("tui/terminal.zig").Panic;
+
+pub const std_options: std.Options = .{
+    // vaxis logs to standard error, in the middle of the screen it draws.
+    .log_scope_levels = &.{.{ .scope = .vaxis, .level = .err }},
+};
+
 pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
     const io = init.io;
@@ -64,6 +71,7 @@ test {
     _ = @import("commands/call.zig");
     _ = @import("commands/context.zig");
     _ = @import("commands/engine.zig");
+    _ = @import("commands/tui.zig");
     _ = @import("config/credential.zig");
     _ = @import("config/engine_url.zig");
     _ = @import("config/store.zig");
@@ -74,4 +82,15 @@ test {
     _ = @import("rpc/http_transport.zig");
     _ = @import("rpc/wire.zig");
     _ = @import("safe_text.zig");
+    _ = @import("tui/fetch.zig");
+    _ = @import("tui/model.zig");
+    _ = @import("tui/render.zig");
+    _ = @import("tui/tabs.zig");
+    _ = @import("tui/view.zig");
+    _ = @import("tui/views/alerts.zig");
+    _ = @import("tui/views/keys.zig");
+    _ = @import("tui/views/modules.zig");
+    _ = @import("tui/views/overview.zig");
+    _ = @import("tui/views/stream.zig");
+    _ = @import("tui/views/workflows.zig");
 }
