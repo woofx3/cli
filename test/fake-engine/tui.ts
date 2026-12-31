@@ -102,7 +102,7 @@ show("overview", await session.waitFor("  ok  updated"));
 session.press("2");
 show("stream", await session.waitFor("chat?[2J?"));
 session.press("\t");
-await session.waitFor("Thanks!");
+show("alerts", await session.waitFor('completed  follow.received  {"userName":"friend"}'));
 session.press("\t");
 show("workflows", await session.waitFor("off    Hello"));
 session.press("e");

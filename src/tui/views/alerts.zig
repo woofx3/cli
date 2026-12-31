@@ -1,6 +1,8 @@
 //! What the overlays are playing, what waits behind it, and how alerts went.
 
 const std = @import("std");
+const alert_envelope = @import("../../alert_envelope.zig");
+const output = @import("../../cli/output.zig");
 const view_module = @import("../view.zig");
 const Allocator = std.mem.Allocator;
 const Subject = view_module.Subject;
@@ -75,29 +77,20 @@ fn readAlerts(arena: Allocator, result: Value) view_module.ReadError!view_module
     const page = try view_module.parse(Page, arena, result);
     const rows = try arena.alloc(view_module.Row, page.alerts.len);
     for (rows, page.alerts) |*row, alert| {
+        const event = try alert_envelope.readEvent(arena, alert.payload);
         row.* = .{ .cells = try arena.dupe([]const u8, &.{
             try view_module.utcTime(arena, alert.createdAt),
             alert.status,
-            alert.@"error" orelse try alertText(arena, alert.payload),
+            if (event) |known| known.type else "-",
+            alert.@"error" orelse try output.cellText(arena, if (event) |known| known.data else .null),
         }) };
     }
     return .{
-        .columns = &.{ "TIME (UTC)", "STATUS", "DETAILS" },
+        .columns = &.{ "TIME (UTC)", "STATUS", "EVENT", "DETAILS" },
         .rows = rows,
         .total = page.totalCount,
         .empty = "No alert has been sent yet.",
     };
-}
-
-/// The words an alert shows, out of its payload. The engine passes the payload
-/// on unread, so one without words, or in another form, is not an error.
-fn alertText(arena: Allocator, payload: []const u8) Allocator.Error![]const u8 {
-    const Payload = struct { parameters: struct { text: []const u8 } };
-    const parsed = std.json.parseFromSliceLeaky(Payload, arena, payload, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
-        error.OutOfMemory => |oom| return oom,
-        else => return "-",
-    };
-    return parsed.parameters.text;
 }
 
 fn askSkip(writer: *Writer, _: *const Subject) Writer.Error!void {
@@ -147,11 +140,16 @@ test readQueue {
 test readAlerts {
     try expectCells(readAlerts,
         \\{"alerts":[
-        \\  {"createdAt":"2026-12-31T10:00:00.000000000Z","status":"completed","payload":"{\"parameters\":{\"text\":\"ada followed\"}}"},
-        \\  {"createdAt":"2026-12-31T09:00:00.000000000Z","status":"failed","payload":"{}","error":"no overlay"},
-        \\  {"createdAt":"2026-12-31T08:00:00.000000000Z","status":"sent","payload":"not json"}
+        \\  {"createdAt":"2026-12-31T10:00:00.000000000Z","status":"completed","payload":"{\"event\":{\"type\":\"follow.received\",\"data\":{\"userName\":\"ada\"}},\"parameters\":{}}"},
+        \\  {"createdAt":"2026-12-31T09:00:00.000000000Z","status":"failed","payload":"{\"event\":{\"type\":\"bits.cheered\",\"data\":{}}}","error":"no overlay"},
+        \\  {"createdAt":"2026-12-31T08:00:00.000000000Z","status":"sent","payload":"{\"event\":null,\"parameters\":{}}"}
         \\],"totalCount":3,"limit":50,"offset":0}
-    , "2026-12-31 10:00:00|completed|ada followed\n2026-12-31 09:00:00|failed|no overlay\n2026-12-31 08:00:00|sent|-\n");
+    ,
+        \\2026-12-31 10:00:00|completed|follow.received|{"userName":"ada"}
+        \\2026-12-31 09:00:00|failed|bits.cheered|no overlay
+        \\2026-12-31 08:00:00|sent|-|-
+        \\
+    );
 }
 
 test "alert actions" {

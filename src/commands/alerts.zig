@@ -1,6 +1,7 @@
 //! `woofx3 alerts`: the alerts on the overlays, past and waiting.
 
 const std = @import("std");
+const alert_envelope = @import("../alert_envelope.zig");
 const confirm = @import("../cli/confirm.zig");
 const output = @import("../cli/output.zig");
 const safe = @import("../safe_text.zig").safe;
@@ -39,24 +40,25 @@ fn list(ctx: *Invocation) spec.Error!void {
         .{ .header = "ID", .field = "id" },
         .{ .header = "STATUS", .field = "status" },
         .{ .header = "SENT", .field = "dispatchedAt" },
-        .{ .header = "TEXT", .field = "payload", .text = alertText },
+        .{ .header = "EVENT", .field = "payload", .text = eventText },
         .{ .header = "ERROR", .field = "error" },
+        .{ .header = "DATA", .field = "payload", .text = dataText },
     });
 }
 
-/// The text an alert shows, out of its envelope: JSON inside a string. An
-/// alert without one, such as a sound, shows "-".
-fn alertText(arena: Allocator, item: std.json.ObjectMap, field: []const u8) Allocator.Error![]const u8 {
-    const payload = item.get(field) orelse return "-";
-    if (payload != .string) {
-        return "-";
-    }
-    const Envelope = struct { parameters: struct { text: []const u8 } };
-    const envelope = std.json.parseFromSliceLeaky(Envelope, arena, payload.string, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
-        error.OutOfMemory => |oom| return oom,
-        else => return "-",
-    };
-    return output.cellText(arena, .{ .string = envelope.parameters.text });
+fn eventText(arena: Allocator, item: std.json.ObjectMap, field: []const u8) Allocator.Error![]const u8 {
+    const event = try eventOf(arena, item, field) orelse return "-";
+    return output.cellText(arena, .{ .string = event.type });
+}
+
+fn dataText(arena: Allocator, item: std.json.ObjectMap, field: []const u8) Allocator.Error![]const u8 {
+    const event = try eventOf(arena, item, field) orelse return "-";
+    return output.cellText(arena, event.data);
+}
+
+fn eventOf(arena: Allocator, item: std.json.ObjectMap, field: []const u8) Allocator.Error!?alert_envelope.Event {
+    const payload = item.get(field) orelse return null;
+    return if (payload == .string) alert_envelope.readEvent(arena, payload.string) else null;
 }
 
 fn queue(ctx: *Invocation) spec.Error!void {
@@ -108,20 +110,20 @@ const testing = std.testing;
 const Harness = @import("../testing/harness.zig").Harness;
 const test_url = "https://engine.example.com";
 
-test "list shows what each alert said" {
+test "list shows what led to each alert" {
     var harness: Harness = undefined;
     try harness.init(&.{.{ .messages =
-        \\["resolve",2,{"alerts":[[{"id":"a1","status":"completed","dispatchedAt":"d","payload":"{\"parameters\":{\"text\":\"Hi\\nthere\"}}"},{"id":"a2","status":"failed","dispatchedAt":"d","payload":"{}","error":"no overlay"},{"id":"a3","status":"sent","payload":"oops"}]],"totalCount":3}]
+        \\["resolve",2,{"alerts":[[{"id":"a1","status":"completed","dispatchedAt":"d","payload":"{\"event\":{\"type\":\"follow.received\",\"data\":{\"userName\":\"ada\"}},\"id\":\"n1\",\"parameters\":{\"layout\":{}}}"},{"id":"a2","status":"failed","dispatchedAt":"d","payload":"{\"event\":null}","error":"no overlay"},{"id":"a3","status":"sent","payload":"oops"}]],"totalCount":3}]
     }});
     defer harness.deinit();
     try harness.signIn("home", test_url);
     try harness.run(.ok, &.{ "alerts", "list", "--limit", "3" });
     try harness.expectCall(0, "listAlerts", "[{\"limit\":3}]");
     try harness.expectStdout(
-        \\ID  STATUS     SENT  TEXT      ERROR
-        \\a1  completed  d     Hi?there  -
-        \\a2  failed     d     -         no overlay
-        \\a3  sent       -     -         -
+        \\ID  STATUS     SENT  EVENT            ERROR       DATA
+        \\a1  completed  d     follow.received  -           {"userName":"ada"}
+        \\a2  failed     d     -                no overlay  -
+        \\a3  sent       -     -                -           -
         \\
     );
 }

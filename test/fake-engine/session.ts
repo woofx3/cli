@@ -40,6 +40,31 @@ const CONFIG_BUNDLE = {
   engineVersion: "v0.0.0-fake",
   includeMembers: false,
   requires: [],
+/** As the engine's alert step builds it; it is stored as text. */
+const ALERT_ENVELOPE = {
+  event: EVENT,
+  id: "envelope-1",
+  parameters: {
+    layout: { behaviors: {}, layout: { height: 1080, width: 1920 }, widgets: { text: { widget: "woofx3:widget:text" } } },
+    target: "",
+  },
+};
+
+const ALERT = {
+  id: "alert-1",
+  payload: JSON.stringify(ALERT_ENVELOPE),
+  workflowId: "",
+  sourceEventId: EVENT.id,
+  status: "completed",
+  version: 3,
+  envelopeId: ALERT_ENVELOPE.id,
+  dispatchedAt: "2026-12-31T12:05:00.622296000Z",
+  playedAt: "2026-12-31T12:05:01.000000000Z",
+  completedAt: "2026-12-31T12:05:06.000000000Z",
+  createdAt: "2026-12-31T12:05:00.622296000Z",
+  updatedAt: "2026-12-31T12:05:06.000000000Z",
+};
+
   workflows: [],
   commands: [],
   groups: [{ name: "vip", description: "" }],
@@ -247,9 +272,7 @@ export class FakeSession extends RpcTarget {
   }
 
   listAlerts() {
-    const payload = JSON.stringify({ id: "envelope-1", parameters: { text: "Thanks!" } });
-    const alert = { id: "alert-1", payload, workflowId: "", sourceEventId: "", status: "completed", createdAt: "2026-12-31T12:05:00.000000000Z" };
-    return { alerts: [alert], totalCount: 1, limit: 50, offset: 0 };
+    return { alerts: [ALERT], totalCount: 1, limit: 50, offset: 0 };
   }
 
   getAlertQueue() {

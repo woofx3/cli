@@ -269,7 +269,7 @@ timeout --signal=INT 2 "$woofx3" stream events --follow >"$work/stdout" 2>"$work
 [[ ! -s "$work/stderr" ]] || fail "expected nothing on stderr"
 
 run 0 alerts list </dev/null
-stdout_has "Thanks!"
+stdout_has 'follow.received  -      {"userName":"friend"}'
 run 0 alerts queue </dev/null
 stdout_has "waiting  alert-2"
 run 1 alerts replay alert-9 </dev/null
