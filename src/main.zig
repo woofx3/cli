@@ -59,6 +59,10 @@ test {
     _ = @import("cli/output.zig");
     _ = @import("cli/parse.zig");
     _ = @import("cli/secret_reader.zig");
+    _ = @import("commands/auth.zig");
+    _ = @import("commands/call.zig");
+    _ = @import("commands/context.zig");
+    _ = @import("commands/engine.zig");
     _ = @import("config/credential.zig");
     _ = @import("config/engine_url.zig");
     _ = @import("config/store.zig");
