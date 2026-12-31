@@ -1,0 +1,112 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: An existing tag to publish. Leave it empty to build the archives and publish nothing.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+
+jobs:
+  version:
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ env.TAG }}
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - id: read
+        run: |
+          version=$(sed -n 's/^    \.version = "\(.*\)",$/\1/p' build.zig.zon)
+          if [[ -z "$version" ]]; then
+            echo "::error::build.zig.zon has no version"
+            exit 1
+          fi
+          if [[ -n "$TAG" && "$TAG" != "v$version" ]]; then
+            echo "::error::the tag is $TAG but build.zig.zon says $version; tag a commit whose version is ${TAG#v}"
+            exit 1
+          fi
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+
+  ci:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.version.outputs.tag }}
+
+  package:
+    needs: [version, ci]
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      # The binaries CI has just built, one directory for each target.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: woofx3-*
+          path: built
+      - name: Check the version the binary prints
+        run: |
+          chmod +x built/*/woofx3 # an artifact does not keep the mode
+          printed=$(built/woofx3-x86_64-linux-musl/woofx3 --version)
+          if [[ "$printed" != "woofx3 $VERSION" ]]; then
+            echo "::error::the binary prints '$printed', expected 'woofx3 $VERSION'"
+            exit 1
+          fi
+      - name: Make the archives
+        run: |
+          mkdir archives
+          for target in x86_64-linux-musl aarch64-linux-musl x86_64-windows; do
+            name="woofx3-$VERSION-$target"
+            mv "built/woofx3-$target" "$name"
+            cp LICENSE.md README.md "$name"
+            if [[ "$target" == *windows* ]]; then
+              zip -r "archives/$name.zip" "$name"
+            else
+              tar --owner=0 --group=0 --numeric-owner -czvf "archives/$name.tar.gz" "$name"
+            fi
+          done
+          cd archives
+          sha256sum -- * >SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-archives
+          path: archives/
+          if-no-files-found: error
+
+  publish:
+    needs: [version, package]
+    if: needs.version.outputs.tag != ''
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-archives
+          path: archives
+      - run: gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes archives/*
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
