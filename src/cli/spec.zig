@@ -27,6 +27,8 @@ pub const Verb = struct {
     flags: []const Flag = &.{},
     /// The scopes an API key needs for every engine call the verb makes.
     scopes: []const []const u8 = &.{},
+    /// Prints no result for `--output` to shape, so help leaves that option out.
+    has_no_output: bool = false,
     run: *const fn (ctx: *Invocation) Error!void,
 };
 

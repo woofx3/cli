@@ -8,13 +8,26 @@ const Writer = std.Io.Writer;
 const indent = 2;
 const column_gap = 2;
 
+const flags_without_output = flags: {
+    var flags: [spec.global_flags.len - 1]spec.Flag = undefined;
+    var count = 0;
+    for (spec.global_flags) |flag| {
+        if (!std.mem.eql(u8, flag.name, "output")) {
+            flags[count] = flag;
+            count += 1;
+        }
+    }
+    break :flags flags;
+};
+
 pub fn write(writer: *Writer, nouns: []const spec.Noun, topic: Topic) Writer.Error!void {
     switch (topic) {
         .root => try writeRoot(writer, nouns),
         .noun => |noun| try writeNoun(writer, noun),
         .verb => |found| try writeVerb(writer, found.noun, found.verb),
     }
-    try writeFlags(writer, "Global options", &spec.global_flags);
+    const has_no_output = topic == .verb and topic.verb.verb.has_no_output;
+    try writeFlags(writer, "Global options", if (has_no_output) &flags_without_output else &spec.global_flags);
 }
 
 fn writeRoot(writer: *Writer, nouns: []const spec.Noun) Writer.Error!void {
