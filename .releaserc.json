@@ -1,0 +1,26 @@
+{
+  "branches": ["master"],
+  "tagFormat": "v${version}",
+  "plugins": [
+    [
+      "@semantic-release/commit-analyzer",
+      {
+        "preset": "conventionalcommits",
+        "releaseRules": [{ "breaking": true, "release": "minor" }]
+      }
+    ],
+    [
+      "@semantic-release/exec",
+      {
+        "prepareCmd": ".github/semantic-release/set-version.sh ${nextRelease.version}"
+      }
+    ],
+    [
+      "@semantic-release/git",
+      {
+        "assets": ["build.zig.zon"],
+        "message": "chore(release): v${nextRelease.version}"
+      }
+    ]
+  ]
+}

@@ -1,0 +1,48 @@
+name: version
+
+# Decides from the commit subjects on master whether a new version is due. When one is, it writes
+# the version into build.zig.zon in a commit of its own, tags it, and starts the release workflow.
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+# One at a time and never cancelled: a run stopped between its commit and its tag leaves a version
+# nobody released.
+concurrency:
+  group: version
+
+jobs:
+  version:
+    runs-on: blacksmith-2vcpu-ubuntu-2604
+    timeout-minutes: 10
+    permissions:
+      contents: write # the version commit and the tag
+      actions: write # starting the release workflow
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # semantic-release reads every commit since the last tag
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26 # semantic-release needs it; bun only installs the pinned tools
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+        working-directory: .github/semantic-release
+      - run: .github/semantic-release/node_modules/.bin/semantic-release
+      # A tag pushed with the workflow's own token starts no workflow, so the release is started here.
+      - name: Start the release
+        run: |
+          tag=$(git tag --points-at HEAD --list 'v*')
+          if [[ -z "$tag" ]]; then
+            echo "No new version."
+            exit 0
+          fi
+          gh workflow run release.yml --ref master -f tag="$tag"
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
