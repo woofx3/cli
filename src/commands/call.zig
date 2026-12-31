@@ -16,7 +16,7 @@ pub const noun: spec.Noun = .{
             .{ .name = "method", .summary = "The method, such as getEngineInfo" },
             .{ .name = "args", .summary = "Its arguments as a JSON list, such as '[\"a\", 1]'", .is_required = false },
         },
-        .flags = &.{.{ .name = "gateway", .summary = "Call a method that needs no sign-in, such as ping" }},
+        .flags = &.{.{ .name = "gateway", .summary = "Call a method that needs no sign-in: ping, registerClient, startPairing, claimPairing or cancelPairing" }},
         .run = call,
     } },
 };
