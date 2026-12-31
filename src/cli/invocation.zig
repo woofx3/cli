@@ -29,6 +29,7 @@ pub const Clock = struct {
     context: *anyopaque,
     nowMsFn: *const fn (context: *anyopaque) i64,
     sleepMsFn: *const fn (context: *anyopaque, ms: u32) error{Canceled}!void,
+    catchInterruptFn: *const fn (context: *anyopaque) void,
 
     /// Milliseconds since the Unix epoch.
     pub fn nowMs(clock: Clock) i64 {
@@ -39,6 +40,13 @@ pub const Clock = struct {
     pub fn sleepMs(clock: Clock, ms: u32) error{Canceled}!void {
         return clock.sleepMsFn(clock.context, ms);
     }
+
+    /// From here on Ctrl-C ends the current or the next wait as canceled,
+    /// instead of ending the process, for a command that has to tidy up. A
+    /// second Ctrl-C still ends the process.
+    pub fn catchInterrupt(clock: Clock) void {
+        clock.catchInterruptFn(clock.context);
+    }
 };
 
 /// What a process has, as opposed to what one command line asks for.
@@ -48,6 +56,8 @@ pub const Host = struct {
     /// Thread-safe.
     gpa: Allocator,
     env: *const Environ.Map,
+    /// What this computer is called. Null when it does not say.
+    host_name: ?[]const u8,
     /// Results only, so that they can be piped.
     stdout: *Writer,
     /// Everything said to the person: errors, warnings, confirmations.
@@ -324,6 +334,15 @@ pub const Invocation = struct {
 
     pub fn warn(ctx: *Invocation, comptime format: []const u8, args: anytype) Error!void {
         try ctx.host.stderr.print("warning: " ++ format ++ "\n", args);
+    }
+
+    /// Says that a command which calls repeatedly goes on after `failure`. The
+    /// caller says it once, not at every try while the engine is away.
+    pub fn warnStillTrying(ctx: *Invocation, failure: Failure) Error!void {
+        try ctx.host.stderr.writeAll("warning: ");
+        try failure.write(ctx.host.stderr, false);
+        try ctx.host.stderr.writeAll("; still trying\n");
+        try ctx.host.stderr.flush();
     }
 
     /// Reports why the command failed. Use as `return ctx.fail(...)`.

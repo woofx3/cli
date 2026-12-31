@@ -30,6 +30,11 @@ pub const Harness = struct {
     now_ms: i64 = 1_798_675_200_000,
     /// How often a command may wait before it is told to stop.
     sleeps_left: usize = 0,
+    /// Runs at each wait, for what another process does in the meantime.
+    during_sleep: ?*const fn (harness: *Harness) anyerror!void = null,
+    /// Whether the command asked to be told of Ctrl-C.
+    catches_interrupt: bool = false,
+    host_name: ?[]const u8 = "laptop",
 
     /// `replies` answer the engine calls in order; a call beyond them panics.
     pub fn init(harness: *Harness, replies: []const Transport.Reply) !void {
@@ -66,11 +71,12 @@ pub const Harness = struct {
             .io = testing.io,
             .gpa = testing.allocator,
             .env = &harness.env,
+            .host_name = harness.host_name,
             .stdout = &harness.stdout.writer,
             .stderr = &harness.stderr.writer,
             .secrets = .{ .context = harness, .readFn = readSecret },
             .answers = .{ .context = harness, .readFn = readAnswer },
-            .clock = .{ .context = harness, .nowMsFn = nowMs, .sleepMsFn = sleepMs },
+            .clock = .{ .context = harness, .nowMsFn = nowMs, .sleepMsFn = sleepMs, .catchInterruptFn = catchInterrupt },
             .transport = harness.engine.transport(),
         };
     }
@@ -144,5 +150,13 @@ pub const Harness = struct {
         }
         harness.sleeps_left -= 1;
         harness.now_ms += ms;
+        if (harness.during_sleep) |act| {
+            act(harness) catch |err| std.debug.panic("during the wait: {t}", .{err});
+        }
+    }
+
+    fn catchInterrupt(context: *anyopaque) void {
+        const harness: *Harness = @ptrCast(@alignCast(context));
+        harness.catches_interrupt = true;
     }
 };

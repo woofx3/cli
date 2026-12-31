@@ -3,7 +3,7 @@
 A command-line tool for managing a WoofX3 engine from your terminal.
 
 ```sh
-woofx3 auth login --engine-url https://engine.example.com --key-stdin
+woofx3 auth login --engine-url https://engine.example.com --device
 woofx3 stream status
 woofx3 keys create --name "Stream deck" --scope stream:read --scope stream:control
 woofx3 --help
@@ -22,6 +22,19 @@ woofx3 --help
 Every command takes `--output json` for use in scripts, and `woofx3 <command> --help` lists its
 options and the scopes an API key needs for it. Commands that take something away ask first; `--yes`
 answers for them.
+
+### Signing in
+
+`auth login --device` shows a short code. Approve it where you are signed in already: in your WoofX3
+dashboard under Admin > Integrations > API keys, choose "Approve a sign-in code" and enter it, or run
+`woofx3 pairing approve <code>` on another machine. The code works for ten minutes.
+
+You are then signed in, and can only read. To do more, say so when you sign in: `--scope stream:control`
+allows one thing and can be repeated, and `--all-scopes` allows everything. `woofx3 keys scopes` lists
+what there is to choose from.
+
+If your engine is too old to show a code, sign in with an API key (`--key-stdin`) or with the engine's
+registration token (`--registration-token-stdin`).
 
 ### Terminal UI
 

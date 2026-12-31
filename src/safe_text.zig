@@ -35,7 +35,7 @@ pub const Safe = struct {
     }
 };
 
-fn isControl(codepoint: u21) bool {
+pub fn isControl(codepoint: u21) bool {
     return codepoint < 0x20 or (codepoint >= 0x7f and codepoint <= 0x9f);
 }
 

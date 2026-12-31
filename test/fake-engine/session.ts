@@ -1,5 +1,5 @@
 import { RpcTarget } from "capnweb";
-import type { FakeEngine } from "./engine";
+import { addApiKey, type FakeEngine } from "./engine";
 import { refusal } from "./refusal";
 
 const WORKFLOW = {
@@ -104,12 +104,7 @@ export class FakeSession extends RpcTarget {
 
   createApiKey(request: { name: string; scopes: string[] }) {
     this.#requireScope("createApiKey", "clients:admin");
-    const clientId = crypto.randomUUID();
-    const secret = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex");
-    const createdAt = new Date().toISOString();
-    this.engine.apiKeys.set(clientId, { secret, name: request.name, scopes: request.scopes, createdAt });
-    const apiKey = `wx3_${clientId.replaceAll("-", "")}_${secret}`;
-    return { clientId, name: request.name, scopes: request.scopes, createdAt, apiKey };
+    return addApiKey(this.engine, request.name, request.scopes);
   }
 
   listApiKeys() {
@@ -140,7 +135,18 @@ export class FakeSession extends RpcTarget {
   decidePairing(request: { pairingId: string; decision: "approve" | "deny" }) {
     for (const [code, pairing] of this.engine.pairings) {
       if (pairing.pairingId === request.pairingId) {
+        if (pairing.kind === "device" && request.decision === "approve") {
+          const missingScopes = pairing.scopes.filter((scope) => this.scopes !== null && !this.scopes.includes(scope));
+          if (missingScopes.length > 0) {
+            return { ok: false, code: "scope_not_held", missingScopes };
+          }
+          pairing.status = "approved";
+          return { ok: true };
+        }
         this.engine.pairings.delete(code);
+        if (pairing.kind === "device") {
+          this.engine.denied.add(pairing.pairingId);
+        }
         return { ok: true };
       }
     }

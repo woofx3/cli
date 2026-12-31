@@ -15,6 +15,8 @@ pub const ExitCode = enum(u8) {
     ok = 0,
     failure = 1,
     usage = 2,
+    /// What a shell reports for a command that Ctrl-C ended.
+    interrupted = 130,
 };
 
 /// Runs the command `argv` names (without the program's own name). The caller
@@ -43,6 +45,7 @@ pub fn run(arena: Allocator, host: Host, nouns: []const spec.Noun, argv: []const
             var invocation: Invocation = .{ .arena = arena, .host = host, .args = command.args, .format = format };
             command.args.verb.run(&invocation) catch |err| switch (err) {
                 error.Failed => return .failure,
+                error.Interrupted => return .interrupted,
                 error.Usage => {
                     try host.stderr.writeByte('\n');
                     try help.write(host.stderr, nouns, .{ .verb = .{ .noun = command.noun, .verb = command.args.verb } });
