@@ -57,6 +57,12 @@ fn writeVerb(writer: *Writer, noun: *const spec.Noun, verb: *const spec.Verb) Wr
         try writeSummaries(writer, verb.positionals);
     }
     try writeFlags(writer, "Options", verb.flags);
+    for (verb.scopes, 0..) |scope, index| {
+        try writer.print("{s}{s}", .{ if (index == 0) "\nScopes an API key needs: " else ", ", scope });
+    }
+    if (verb.scopes.len > 0) {
+        try writer.writeByte('\n');
+    }
 }
 
 fn writeSummaries(writer: *Writer, items: anytype) Writer.Error!void {
@@ -113,6 +119,7 @@ const test_nouns = [_]spec.Noun{
                 .{ .name = "note", .summary = "Why it is there", .is_required = false },
             },
             .flags = &.{ .{ .name = "size", .value = "<n>", .summary = "How big" }, .{ .name = "new", .summary = "Unused" } },
+            .scopes = &.{ "engine:read", "engine:admin" },
             .run = unusedRun,
         },
         .{ .name = "remove", .summary = "Remove a thing", .run = unusedRun },
@@ -160,6 +167,8 @@ test write {
         \\Options:
         \\  --size <n>  How big
         \\  --new       Unused
+        \\
+        \\Scopes an API key needs: engine:read, engine:admin
         \\
     , .{ .verb = .{ .noun = noun, .verb = &noun.action.verbs[0] } });
 }

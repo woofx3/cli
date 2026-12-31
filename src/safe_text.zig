@@ -22,8 +22,26 @@ pub fn write(writer: *Writer, text: []const u8) Writer.Error!void {
     }
 }
 
+/// `text` for a "{f}" in a format string, written the way `write` does.
+pub fn safe(text: []const u8) Safe {
+    return .{ .text = text };
+}
+
+pub const Safe = struct {
+    text: []const u8,
+
+    pub fn format(self: Safe, writer: *Writer) Writer.Error!void {
+        return write(writer, self.text);
+    }
+};
+
 fn isControl(codepoint: u21) bool {
     return codepoint < 0x20 or (codepoint >= 0x7f and codepoint <= 0x9f);
+}
+
+test safe {
+    var buffer: [16]u8 = undefined;
+    try std.testing.expectEqualStrings("'a?b'", try std.fmt.bufPrint(&buffer, "'{f}'", .{safe("a\x1bb")}));
 }
 
 test write {

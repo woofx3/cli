@@ -10,6 +10,8 @@ pub const Flag = struct {
     /// How help names the flag's value, such as "<url>". Null for a switch.
     value: ?[]const u8 = null,
     summary: []const u8,
+    /// May be given more than once; read it with `Args.all`.
+    is_repeatable: bool = false,
 };
 
 pub const Positional = struct {
@@ -23,6 +25,8 @@ pub const Verb = struct {
     summary: []const u8,
     positionals: []const Positional = &.{},
     flags: []const Flag = &.{},
+    /// The scopes an API key needs for every engine call the verb makes.
+    scopes: []const []const u8 = &.{},
     run: *const fn (ctx: *Invocation) Error!void,
 };
 
@@ -49,6 +53,9 @@ pub const Error = error{
     /// Standard output or standard error went away.
     WriteFailed,
 };
+
+/// For a verb that lists; `Invocation.limit` reads it.
+pub const limit_flag: Flag = .{ .name = "limit", .value = "<n>", .summary = "Show at most this many" };
 
 /// Accepted by every command, before or after its name.
 pub const global_flags = [_]Flag{

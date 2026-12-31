@@ -4,9 +4,23 @@ A command-line tool for managing a WoofX3 engine from your terminal.
 
 ```sh
 woofx3 auth login --engine-url https://engine.example.com --key-stdin
-woofx3 auth status
+woofx3 stream status
+woofx3 keys create --name "Stream deck" --scope stream:read --scope stream:control
 woofx3 --help
 ```
+
+| Command | What it does |
+| --- | --- |
+| `auth`, `context` | Sign in to one engine or several, and choose between them |
+| `keys`, `pairing` | Give a program limited access, or let in what shows a code |
+| `engine`, `logs`, `config` | Look at the engine, read its logs, back it up and restore it |
+| `modules`, `workflows` | Manage what is installed and what runs by itself |
+| `stream`, `alerts`, `chat` | See what is happening on stream, control alerts, speak in chat |
+| `call` | Call any engine method directly |
+
+Every command takes `--output json` for use in scripts, and `woofx3 <command> --help` lists its
+options and the scopes an API key needs for it. Commands that take something away ask first; `--yes`
+answers for them.
 
 ## Development
 
@@ -42,8 +56,11 @@ Set `WOOFX3_CONFIG_DIR` to a scratch directory to keep your own settings out of 
 3. Name the file in the test block of `src/main.zig`, so that its tests run.
 
 A handler is `fn (ctx: *Invocation) spec.Error!void`. It calls the engine with
-`ctx.call(method, args)`, prints with `ctx.printObject` or `ctx.printTable`, and stops with
-`return ctx.fail(...)`. Results go to standard output, everything else to standard error.
+`ctx.call(method, args)`, reads the fields it depends on with `ctx.read`, prints with
+`ctx.printObject` or `ctx.printList`, and stops with `return ctx.fail(...)`. Results go to standard
+output, everything else to standard error. A command that takes something away calls `confirm.confirm`
+first and declares `confirm.yes_flag`. Text from the engine goes into a message through
+`safe_text.safe`.
 
 To cover a command in the integration test, add the engine method it calls to
 `test/fake-engine/session.ts` and a check to `test/integration.sh`.

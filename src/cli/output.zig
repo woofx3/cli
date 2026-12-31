@@ -3,6 +3,7 @@
 const std = @import("std");
 const safe_text = @import("../safe_text.zig");
 const Allocator = std.mem.Allocator;
+const ObjectMap = std.json.ObjectMap;
 const Value = std.json.Value;
 const Writer = std.Io.Writer;
 
@@ -47,12 +48,57 @@ fn textWidth(text: []const u8) usize {
     return std.unicode.utf8CountCodepoints(text) catch text.len;
 }
 
-/// A decoded result as the text of a table cell: text as it is, null as "-",
-/// and a list or an object as compact JSON.
+/// Prints one row outside a table, for output that never ends and so has no
+/// column widths.
+pub fn writeLine(writer: *Writer, cells: []const []const u8) Writer.Error!void {
+    for (cells, 0..) |cell, index| {
+        if (index > 0) {
+            try writer.splatByteAll(' ', column_gap);
+        }
+        try safe_text.write(writer, cell);
+    }
+    try writer.writeByte('\n');
+}
+
+/// One column of a table of decoded objects.
+pub const Column = struct {
+    header: []const u8,
+    /// The field shown. Its absence shows as "-".
+    field: []const u8,
+    /// Replaces the field's own text, for a column that has to be worked out.
+    text: *const fn (arena: Allocator, item: ObjectMap, field: []const u8) Allocator.Error![]const u8 = fieldText,
+};
+
+pub fn fieldText(arena: Allocator, item: ObjectMap, field: []const u8) Allocator.Error![]const u8 {
+    return cellText(arena, item.get(field) orelse .null);
+}
+
+/// The cells of `item`, one per column.
+pub fn columnRow(arena: Allocator, item: ObjectMap, columns: []const Column) Allocator.Error![]const []const u8 {
+    const row = try arena.alloc([]const u8, columns.len);
+    for (row, columns) |*cell, column| {
+        cell.* = try column.text(arena, item, column.field);
+    }
+    return row;
+}
+
+/// A decoded result as the text of a table cell: text as it is, null, blank
+/// text and an empty list as "-", a list of texts joined with commas, and any
+/// other list or object as compact JSON.
 pub fn cellText(arena: Allocator, value: Value) Allocator.Error![]const u8 {
     return switch (value) {
-        .string => |text| text,
+        .string => |text| if (text.len == 0) "-" else text,
         .null => "-",
+        .array => |array| {
+            const texts = try arena.alloc([]const u8, array.items.len);
+            for (texts, array.items) |*text, item| {
+                if (item != .string) {
+                    return std.json.Stringify.valueAlloc(arena, value, .{});
+                }
+                text.* = item.string;
+            }
+            return if (texts.len == 0) "-" else std.mem.join(arena, ", ", texts);
+        },
         else => std.json.Stringify.valueAlloc(arena, value, .{}),
     };
 }
@@ -79,6 +125,10 @@ test cellText {
     const cases = [_]struct { json: []const u8, expected: []const u8 }{
         .{ .json = "\"text\"", .expected = "text" },
         .{ .json = "null", .expected = "-" },
+        .{ .json = "\"\"", .expected = "-" },
+        .{ .json = "[]", .expected = "-" },
+        .{ .json = "[\"a\", \"b\"]", .expected = "a, b" },
+        .{ .json = "[\"a\", 1]", .expected = "[\"a\",1]" },
         .{ .json = "1.5", .expected = "1.5" },
         .{ .json = "false", .expected = "false" },
         .{ .json = "[1, {\"a\": null}]", .expected = "[1,{\"a\":null}]" },
