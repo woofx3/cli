@@ -73,6 +73,7 @@ test {
     _ = @import("commands/call.zig");
     _ = @import("commands/context.zig");
     _ = @import("commands/engine.zig");
+    _ = @import("commands/keys.zig");
     _ = @import("commands/table.zig");
     _ = @import("config/credential.zig");
     _ = @import("config/engine_url.zig");
