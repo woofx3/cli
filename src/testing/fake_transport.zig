@@ -19,7 +19,7 @@ pub const FakeTransport = struct {
         return .{ .context = fake, .exchangeFn = exchange };
     }
 
-    fn exchange(context: *anyopaque, _: Allocator, url: EngineUrl, messages: []const u8) Allocator.Error!Transport.Reply {
+    fn exchange(context: *anyopaque, _: Allocator, url: EngineUrl, messages: []const u8, _: ?std.Io.Duration) Allocator.Error!Transport.Reply {
         const fake: *FakeTransport = @ptrCast(@alignCast(context));
         const index = fake.requests.items.len;
         if (index >= fake.replies.len) {

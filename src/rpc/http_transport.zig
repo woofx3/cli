@@ -16,6 +16,7 @@ pub const HttpTransport = struct {
     pub const Options = struct {
         user_agent: []const u8,
         /// Covers the whole exchange: name lookup, connecting, TLS, waiting and reading.
+        /// Used when a call sets no limit of its own.
         timeout: Io.Duration = .fromSeconds(60),
         max_response_bytes: usize = 64 * 1024 * 1024,
     };
@@ -33,7 +34,7 @@ pub const HttpTransport = struct {
         return .{ .context = self, .exchangeFn = exchange };
     }
 
-    fn exchange(context: *anyopaque, arena: Allocator, url: EngineUrl, messages: []const u8) Allocator.Error!Reply {
+    fn exchange(context: *anyopaque, arena: Allocator, url: EngineUrl, messages: []const u8, timeout: ?Io.Duration) Allocator.Error!Reply {
         const self: *HttpTransport = @ptrCast(@alignCast(context));
         const io = self.io;
         const endpoint = try url.endpoint(arena);
@@ -41,7 +42,7 @@ pub const HttpTransport = struct {
         // std.http.Client has no deadline of its own, so the request runs
         // beside this wait and is canceled when time is up.
         var finished: Io.Event = .unset;
-        const deadline: Io.Timeout = .{ .deadline = .fromNow(io, .{ .raw = self.options.timeout, .clock = .awake }) };
+        const deadline: Io.Timeout = .{ .deadline = .fromNow(io, .{ .raw = timeout orelse self.options.timeout, .clock = .awake }) };
         var request = io.concurrent(send, .{ self, arena, endpoint, messages, &finished }) catch |err| switch (err) {
             error.ConcurrencyUnavailable => return networkFailure("the system has no resources left for a connection"),
         };
@@ -182,7 +183,7 @@ fn serveOnce(server: *Io.net.Server, response: ?[]const u8, release: *Io.Event, 
     return head;
 }
 
-fn exchangeWith(arena: Allocator, response: ?[]const u8, options: HttpTransport.Options, head_buffer: []u8) !struct { Reply, []const u8 } {
+fn exchangeWith(arena: Allocator, response: ?[]const u8, options: HttpTransport.Options, timeout: ?Io.Duration, head_buffer: []u8) !struct { Reply, []const u8 } {
     const io = testing.io;
     const address: Io.net.IpAddress = .{ .ip4 = .loopback(0) };
     var server = try address.listen(io, .{});
@@ -193,7 +194,7 @@ fn exchangeWith(arena: Allocator, response: ?[]const u8, options: HttpTransport.
     var served = try io.concurrent(serveOnce, .{ &server, response, &release, head_buffer });
     var http: HttpTransport = .init(testing.allocator, io, options);
     defer http.deinit();
-    const reply = try http.transport().exchange(arena, try .parse(url_text), "[\"pull\",1]");
+    const reply = try http.transport().exchange(arena, try .parse(url_text), "[\"pull\",1]", timeout);
     release.set(io);
     return .{ reply, try served.await(io) };
 }
@@ -204,7 +205,7 @@ test "a batch is posted to /api without an Origin header" {
 
     var head_buffer: [4096]u8 = undefined;
     const response = "HTTP/1.1 200 OK\r\nContent-Length: 15\r\n\r\n[\"resolve\",1,2]";
-    const reply, const head = try exchangeWith(arena_state.allocator(), response, .{ .user_agent = "test/1" }, &head_buffer);
+    const reply, const head = try exchangeWith(arena_state.allocator(), response, .{ .user_agent = "test/1" }, null, &head_buffer);
 
     try testing.expectEqualStrings("[\"resolve\",1,2]", reply.messages);
     try testing.expectStringStartsWith(head, "POST /api HTTP/1.1\r\n");
@@ -217,10 +218,16 @@ test "an engine that never answers is a timeout" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
 
-    var head_buffer: [4096]u8 = undefined;
-    const options: HttpTransport.Options = .{ .user_agent = "test/1", .timeout = .fromMilliseconds(100) };
-    const reply, _ = try exchangeWith(arena_state.allocator(), null, options, &head_buffer);
-    try testing.expectEqualDeep(Reply{ .failure = .timeout }, reply);
+    const short: Io.Duration = .fromMilliseconds(100);
+    const cases = [_]struct { options: HttpTransport.Options, timeout: ?Io.Duration }{
+        .{ .options = .{ .user_agent = "test/1", .timeout = short }, .timeout = null },
+        .{ .options = .{ .user_agent = "test/1" }, .timeout = short },
+    };
+    for (cases) |case| {
+        var head_buffer: [4096]u8 = undefined;
+        const reply, _ = try exchangeWith(arena_state.allocator(), null, case.options, case.timeout, &head_buffer);
+        try testing.expectEqualDeep(Reply{ .failure = .timeout }, reply);
+    }
 }
 
 test "a response over the size limit is refused" {
@@ -230,7 +237,7 @@ test "a response over the size limit is refused" {
     var head_buffer: [4096]u8 = undefined;
     const response = "HTTP/1.1 200 OK\r\nContent-Length: 15\r\n\r\n[\"resolve\",1,2]";
     const options: HttpTransport.Options = .{ .user_agent = "test/1", .max_response_bytes = 8 };
-    const reply, _ = try exchangeWith(arena_state.allocator(), response, options, &head_buffer);
+    const reply, _ = try exchangeWith(arena_state.allocator(), response, options, null, &head_buffer);
     try testing.expect(reply.failure == .protocol);
 }
 
@@ -247,6 +254,6 @@ test "nothing listening is a network failure" {
 
     var http: HttpTransport = .init(testing.allocator, io, .{ .user_agent = "test/1" });
     defer http.deinit();
-    const reply = try http.transport().exchange(arena, try .parse(url_text), "[\"pull\",1]");
+    const reply = try http.transport().exchange(arena, try .parse(url_text), "[\"pull\",1]", null);
     try testing.expect(reply.failure == .network);
 }
