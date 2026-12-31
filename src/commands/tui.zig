@@ -15,6 +15,7 @@ pub const noun: spec.Noun = .{
     .action = .{ .command = .{
         .name = "tui",
         .summary = "Watch and control the engine on a full screen; press ? in it for the keys",
+        .has_no_output = true,
         .run = run,
     } },
 };
@@ -120,6 +121,15 @@ test listChoices {
     try expectChoices(&harness, &.{"tui"}, 0, "home home.example.com " ++ env_id ++ "\nwork 127.0.0.1:5050 -\n");
     try harness.env.put("WOOFX3_ENGINE_URL", "https://ci.example.com");
     try expectChoices(&harness, &.{"tui"}, 0, "(not saved) ci.example.com " ++ env_id ++ "\n");
+}
+
+test "tui help leaves out --output, which it ignores" {
+    var harness: Harness = undefined;
+    try harness.init(&.{});
+    defer harness.deinit();
+    try harness.run(.ok, &.{ "tui", "--help" });
+    try testing.expect(std.mem.find(u8, harness.stdout.written(), "--engine-url") != null);
+    try testing.expect(std.mem.find(u8, harness.stdout.written(), "--output") == null);
 }
 
 test "tui refuses to start without a terminal" {

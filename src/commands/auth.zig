@@ -16,6 +16,14 @@ const Value = std.json.Value;
 /// The context a first sign-in creates when none is named.
 const default_context = "default";
 
+const device_scope_flags = flags: {
+    var flags = scope_flags.flags;
+    for (&flags) |*flag| {
+        flag.summary = flag.summary ++ "; only with --device";
+    }
+    break :flags flags;
+};
+
 pub const noun: spec.Noun = .{
     .name = "auth",
     .summary = "Sign in to an engine and out again",
@@ -31,7 +39,7 @@ pub const noun: spec.Noun = .{
                 .{ .name = "client-secret-stdin", .summary = "Read the client secret from the terminal or a pipe" },
                 .{ .name = "registration-token-stdin", .summary = "Register with the engine's registration token, read from the terminal or a pipe" },
                 .{ .name = "description", .value = "<text>", .summary = "How the engine lists this sign-in, with --device or --registration-token-stdin" },
-            } ++ scope_flags.flags),
+            } ++ device_scope_flags),
             .run = login,
         },
         .{ .name = "logout", .summary = "Forget the sign-in for an engine", .run = logout },

@@ -12,7 +12,7 @@ pub const noun: spec.Noun = .{
     .summary = "Manage the engines you have saved",
     .action = .{ .verbs = &.{
         .{ .name = "list", .summary = "List the saved engines", .run = list },
-        .{ .name = "add", .summary = "Save the engine at --engine-url under a name", .positionals = &.{name_argument}, .run = add },
+        .{ .name = "add", .summary = "Save an engine under a name; needs --engine-url <url>", .positionals = &.{name_argument}, .run = add },
         .{ .name = "use", .summary = "Make a saved engine the current one", .positionals = &.{name_argument}, .run = use },
         .{ .name = "remove", .summary = "Forget a saved engine and its sign-in", .positionals = &.{name_argument}, .run = remove },
         .{ .name = "show", .summary = "Show which engine commands go to", .run = show },

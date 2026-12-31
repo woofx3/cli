@@ -1,4 +1,4 @@
-//! `woofx3 pairing`: letting a browser or a program in by the code it shows.
+//! `woofx3 pairing`: answering the sign-in code a browser or a program shows.
 
 const std = @import("std");
 const confirm = @import("../cli/confirm.zig");
@@ -10,22 +10,22 @@ const Allocator = std.mem.Allocator;
 const Value = std.json.Value;
 
 const needed_scopes = [_][]const u8{"clients:admin"};
-const code_argument: spec.Positional = .{ .name = "code", .summary = "The code it shows, such as BCDF-GHJK" };
+const code_argument: spec.Positional = .{ .name = "code", .summary = "The sign-in code, such as BCDF-GHJK" };
 
 pub const noun: spec.Noun = .{
     .name = "pairing",
-    .summary = "Let a browser or a program in by the code it shows",
+    .summary = "Approve or turn away the sign-in code a browser or program shows",
     .action = .{ .verbs = &.{
-        .{ .name = "list", .summary = "List what is waiting to be let in", .scopes = &needed_scopes, .run = list },
+        .{ .name = "list", .summary = "List the sign-in codes waiting for an answer", .scopes = &needed_scopes, .run = list },
         .{
             .name = "approve",
-            .summary = "Let in what shows this code, after showing you what it is",
+            .summary = "Approve a sign-in code, after showing you what is asking",
             .positionals = &.{code_argument},
             .flags = &.{confirm.yes_flag},
             .scopes = &needed_scopes,
             .run = approve,
         },
-        .{ .name = "deny", .summary = "Turn away what shows this code", .positionals = &.{code_argument}, .scopes = &needed_scopes, .run = deny },
+        .{ .name = "deny", .summary = "Turn a sign-in code away", .positionals = &.{code_argument}, .scopes = &needed_scopes, .run = deny },
     } },
 };
 
@@ -53,9 +53,9 @@ fn list(ctx: *Invocation) spec.Error!void {
 fn approve(ctx: *Invocation) spec.Error!void {
     const pairing = try lookup(ctx);
     try output.writeTable(ctx.arena, ctx.host.stderr, &.{ "FIELD", "VALUE" }, pairing.rows);
-    try confirm.confirm(ctx, "Let it in?", .{});
+    try confirm.confirm(ctx, "Approve it?", .{});
     const value = try decide(ctx, pairing, "approve");
-    try ctx.printDone(value, "let in '{f}'", .{safe(pairing.description)});
+    try ctx.printDone(value, "approved '{f}'", .{safe(pairing.description)});
 }
 
 fn deny(ctx: *Invocation) spec.Error!void {
@@ -92,11 +92,11 @@ fn decide(ctx: *Invocation, pairing: Pairing, decision: []const u8) spec.Error!V
 
 /// The engine's reasons for a refusal, in words.
 const refusals: std.StaticStringMap([]const u8) = .initComptime(.{
-    .{ "not_available", "this engine does not offer pairing" },
+    .{ "not_available", "this engine does not offer sign-in codes" },
     .{ "not_found", "nothing is waiting with that code; it may have expired" },
-    .{ "invalid_code", "that is not a pairing code; one has 8 letters and digits, such as BCDF-GHJK" },
-    .{ "expired", "the pairing has expired; start again where the code was shown" },
-    .{ "already_decided", "somebody has already decided this pairing" },
+    .{ "invalid_code", "that is not a sign-in code; one has 8 letters and digits, such as BCDF-GHJK" },
+    .{ "expired", "the sign-in code has expired; start again where it was shown" },
+    .{ "already_decided", "somebody has already answered this sign-in code" },
 });
 
 fn expectOk(ctx: *Invocation, value: Value) spec.Error!void {
@@ -176,7 +176,7 @@ test "deny does not ask" {
 
 test "a refusal is put in words" {
     const cases = [_]struct { answer: []const u8, reason: []const u8 }{
-        .{ .answer = "{\"ok\":false,\"code\":\"not_available\"}", .reason = "does not offer pairing" },
+        .{ .answer = "{\"ok\":false,\"code\":\"not_available\"}", .reason = "does not offer sign-in codes" },
         .{ .answer = "{\"ok\":false,\"code\":\"not_found\"}", .reason = "nothing is waiting with that code" },
         .{ .answer = "{\"ok\":false,\"code\":\"new_code\"}", .reason = "the engine refused: new_code" },
         .{ .answer = "{\"ok\":false,\"code\":\"scope_not_held\",\"missingScopes\":[[\"engine:admin\"]]}", .reason = "does not have: engine:admin" },
