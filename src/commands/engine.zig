@@ -9,8 +9,8 @@ pub const noun: spec.Noun = .{
     .summary = "Look at the engine itself",
     .action = .{ .verbs = &.{
         .{ .name = "ping", .summary = "Check that the engine answers; needs no sign-in", .run = ping },
-        .{ .name = "info", .summary = "Show the engine's version and addresses", .run = info },
-        .{ .name = "capabilities", .summary = "List the features the engine supports", .run = capabilities },
+        .{ .name = "info", .summary = "Show the engine's version and addresses", .scopes = &.{"engine:read"}, .run = info },
+        .{ .name = "capabilities", .summary = "List the features the engine supports", .scopes = &.{"engine:read"}, .run = capabilities },
     } },
 };
 
@@ -25,10 +25,7 @@ fn info(ctx: *Invocation) spec.Error!void {
 fn capabilities(ctx: *Invocation) spec.Error!void {
     const value = try ctx.call("getEngineCapabilities", &.{});
     const Capabilities = struct { capabilities: []const []const u8 };
-    const parsed = std.json.parseFromValueLeaky(Capabilities, ctx.arena, value, .{ .ignore_unknown_fields = true }) catch |err| switch (err) {
-        error.OutOfMemory => |oom| return oom,
-        else => return ctx.failCall(.{ .protocol = "the capabilities are not a list of names" }),
-    };
+    const parsed = try ctx.read(Capabilities, value, "the capabilities are not a list of names");
     const rows = try ctx.arena.alloc([]const []const u8, parsed.capabilities.len);
     for (rows, parsed.capabilities) |*row, *capability| {
         row.* = capability[0..1];

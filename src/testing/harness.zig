@@ -4,6 +4,7 @@
 const std = @import("std");
 const app = @import("../cli/app.zig");
 const commands = @import("../commands/table.zig");
+const confirm = @import("../cli/confirm.zig");
 const Clock = @import("../cli/invocation.zig").Clock;
 const FakeTransport = @import("fake_transport.zig").FakeTransport;
 const Host = @import("../cli/invocation.zig").Host;
@@ -24,7 +25,11 @@ pub const Harness = struct {
     engine: FakeTransport,
     /// What a secret prompt or a piped stdin yields.
     secret: []const u8 = "",
+    /// What the person types at a question. Null: nobody is at the terminal.
+    answer: ?[]const u8 = null,
     now_ms: i64 = 1_798_675_200_000,
+    /// How often a command may wait before it is told to stop.
+    sleeps_left: usize = 0,
 
     /// `replies` answer the engine calls in order; a call beyond them panics.
     pub fn init(harness: *Harness, replies: []const Transport.Reply) !void {
@@ -59,11 +64,13 @@ pub const Harness = struct {
     pub fn host(harness: *Harness) Host {
         return .{
             .io = testing.io,
+            .gpa = testing.allocator,
             .env = &harness.env,
             .stdout = &harness.stdout.writer,
             .stderr = &harness.stderr.writer,
             .secrets = .{ .context = harness, .readFn = readSecret },
-            .clock = .{ .context = harness, .nowMsFn = nowMs },
+            .answers = .{ .context = harness, .readFn = readAnswer },
+            .clock = .{ .context = harness, .nowMsFn = nowMs, .sleepMsFn = sleepMs },
             .transport = harness.engine.transport(),
         };
     }
@@ -90,6 +97,18 @@ pub const Harness = struct {
         }
     }
 
+    /// Expects engine call number `index` to have been `method` with `args`,
+    /// the argument list as it travels.
+    pub fn expectCall(harness: *Harness, index: usize, method: []const u8, args: []const u8) !void {
+        const call = try std.fmt.allocPrint(harness.arena(), "[\"push\",[\"pipeline\",1,[\"{s}\"],{s}]]", .{ method, args });
+        try testing.expect(index < harness.engine.requests.items.len);
+        const request = harness.engine.requests.items[index];
+        if (std.mem.find(u8, request, call) == null) {
+            std.debug.print("missing: {s}\nrequest: {s}\n", .{ call, request });
+            return error.TestExpectedCall;
+        }
+    }
+
     /// Saves a signed-in context and makes it current.
     pub fn signIn(harness: *Harness, name: []const u8, url: []const u8) !void {
         const store_module = @import("../config/store.zig");
@@ -108,8 +127,22 @@ pub const Harness = struct {
         return harness.secret;
     }
 
-    fn nowMs(context: *const anyopaque) i64 {
-        const harness: *const Harness = @ptrCast(@alignCast(context));
+    fn readAnswer(context: *anyopaque, _: Allocator) confirm.Answers.Error!?[]const u8 {
+        const harness: *Harness = @ptrCast(@alignCast(context));
+        return harness.answer;
+    }
+
+    fn nowMs(context: *anyopaque) i64 {
+        const harness: *Harness = @ptrCast(@alignCast(context));
         return harness.now_ms;
+    }
+
+    fn sleepMs(context: *anyopaque, ms: u32) error{Canceled}!void {
+        const harness: *Harness = @ptrCast(@alignCast(context));
+        if (harness.sleeps_left == 0) {
+            return error.Canceled;
+        }
+        harness.sleeps_left -= 1;
+        harness.now_ms += ms;
     }
 };
