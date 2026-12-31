@@ -14,6 +14,7 @@ pub const nouns = [_]Noun{
     @import("workflows.zig").noun,
     @import("stream.zig").noun,
     @import("alerts.zig").noun,
+    @import("chat.zig").noun,
     @import("call.zig").noun,
 };
 
