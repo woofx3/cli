@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const confirm = @import("../cli/confirm.zig");
+const scope_flags = @import("../cli/scope_flags.zig");
 const scopes_module = @import("../rpc/scopes.zig");
 const spec = @import("../cli/spec.zig");
 const Invocation = @import("../cli/invocation.zig").Invocation;
@@ -17,12 +18,7 @@ pub const noun: spec.Noun = .{
         .{
             .name = "create",
             .summary = "Create an API key and print it once. It can only read, unless you choose its scopes.",
-            .flags = &.{
-                .{ .name = "name", .value = "<text>", .summary = "What the key is for" },
-                .{ .name = "scope", .value = "<scope>", .summary = "Allow this; repeat it for more. See 'woofx3 keys scopes'", .is_repeatable = true },
-                .{ .name = "read-only", .summary = "Allow reading everything and changing nothing (the default)" },
-                .{ .name = "all-scopes", .summary = "Allow everything" },
-            },
+            .flags = &([_]spec.Flag{.{ .name = "name", .value = "<text>", .summary = "What the key is for" }} ++ scope_flags.flags),
             .scopes = &needed_scopes,
             .run = create,
         },
@@ -50,32 +46,9 @@ fn list(ctx: *Invocation) spec.Error!void {
 
 fn create(ctx: *Invocation) spec.Error!void {
     const name = ctx.args.flag("name") orelse return ctx.failUsage("--name is missing", .{});
-    const request = try ctx.argument(.{ .name = name, .scopes = try chooseScopes(ctx) });
+    const request = try ctx.argument(.{ .name = name, .scopes = try scope_flags.choose(ctx) });
     try ctx.printObject(try callKeys(ctx, "createApiKey", &.{request}));
     try ctx.note("save the key now: it is not stored and will not be shown again", .{});
-}
-
-fn chooseScopes(ctx: *Invocation) spec.Error![]const []const u8 {
-    const chosen = try ctx.args.all(ctx.arena, "scope");
-    const wants_all = ctx.args.has("all-scopes");
-    if (@as(u2, @intFromBool(chosen.len > 0)) + @intFromBool(wants_all) + @intFromBool(ctx.args.has("read-only")) > 1) {
-        return ctx.failUsage("choose only one of --scope, --read-only and --all-scopes", .{});
-    }
-    for (chosen) |name| {
-        if (!scopes_module.isKnown(name)) {
-            return ctx.failUsage("there is no scope '{s}'; see 'woofx3 keys scopes'", .{name});
-        }
-    }
-    if (chosen.len > 0) {
-        return chosen;
-    }
-    var names: std.ArrayList([]const u8) = .empty;
-    for (scopes_module.all) |scope| {
-        if (wants_all or scope.isReadOnly()) {
-            try names.append(ctx.arena, scope.name);
-        }
-    }
-    return names.items;
 }
 
 fn revoke(ctx: *Invocation) spec.Error!void {
