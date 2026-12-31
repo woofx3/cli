@@ -111,6 +111,22 @@ To add a view:
 `test/fake-engine/tui.ts` runs the built tool in a pseudo-terminal as part of `zig build integration`.
 It needs Linux or macOS.
 
+### Cutting a release
+
+1. Change `.version` in `build.zig.zon`, in a commit of its own, and merge it to `master`.
+2. Tag the merged commit with `v` and that version, and push the tag:
+
+   ```sh
+   git fetch origin
+   git tag v1.2.3 origin/master
+   git push origin v1.2.3
+   ```
+
+The `release` workflow refuses a tag that does not match the version, runs everything CI runs, and
+publishes a GitHub release with an archive for each platform and their checksums. If a run fails for a
+temporary reason, start the workflow by hand with the same tag. Started by hand without a tag, it builds
+the archives as artifacts of the run and publishes nothing.
+
 ## Licence
 
 Business Source License 1.1. See [LICENSE.md](LICENSE.md).
