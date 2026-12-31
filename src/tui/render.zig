@@ -548,10 +548,10 @@ const Easel = struct {
 };
 
 const workflow_rows = [_]Row{
-    .{ .cells = &.{ "on", "Welcome new followers", "12", "2026-12-31 10:00:00" }, .subject = .init("w1", "Welcome new followers") },
-    .{ .cells = &.{ "off", "Raid \u{1f43a} party", "0", "2026-12-30 09:00:00" }, .subject = .init("w2", "Raid party") },
+    .{ .cells = &.{ "on", "Welcome new followers", "2026-12-31 10:00:00" }, .subject = .init("w1", "Welcome new followers") },
+    .{ .cells = &.{ "off", "Raid \u{1f43a} party", "2026-12-30 09:00:00" }, .subject = .init("w2", "Raid party") },
 };
-const workflow_columns: []const []const u8 = &.{ "STATE", "NAME", "RUNS TODAY", "CHANGED (UTC)" };
+const workflow_columns: []const []const u8 = &.{ "STATE", "NAME", "CHANGED (UTC)" };
 const workflows: Fetched.Content = .{ .sections = &.{
     .{ .table = .{ .columns = workflow_columns, .rows = &workflow_rows, .total = 2 } },
 } };
@@ -566,9 +566,9 @@ test "a view with data" {
         \\ 1 Overview  2 Stream  3 Alerts  4 Workflows  5 Modules  6 Keys
         \\
         \\Workflows (2)
-        \\STATE  NAME                   RUNS TODAY  CHANGED (UTC)
-        \\on     Welcome new followers  12          2026-12-31 10:00:00
-        \\off    Raid 🐺 party          0           2026-12-30 09:00:00
+        \\STATE  NAME                   CHANGED (UTC)
+        \\on     Welcome new followers  2026-12-31 10:00:00
+        \\off    Raid 🐺 party          2026-12-30 09:00:00
         \\
         \\
         \\
@@ -588,8 +588,8 @@ test "a narrow terminal cuts the widest columns first" {
     easel.show(.workflows, workflows);
     const lines = try easel.lines();
     try testing.expectEqualStrings(" 1  2  3  4 Workflows  5  6", lines[0]);
-    try testing.expectEqualStrings("STATE  NAME         RUNS TODAY  CHANGED (UT\u{2026}", lines[3]);
-    try testing.expectEqualStrings("on     Welcome ne\u{2026}  12          2026-12-31 \u{2026}", lines[4]);
+    try testing.expectEqualStrings("STATE  NAME               CHANGED (UTC)", lines[3]);
+    try testing.expectEqualStrings("on     Welcome new foll\u{2026}  2026-12-31 10:00:\u{2026}", lines[4]);
     try testing.expectEqualStrings("home  engine.example.com  ok  updated 3s ago", lines[8]);
 }
 

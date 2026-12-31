@@ -41,7 +41,7 @@ fn readStats(arena: Allocator, result: Value) view_module.ReadError!view_module.
     return .{ .rows = try arena.dupe(view_module.Row, &.{
         try view_module.field(arena, "Workflows", try std.fmt.allocPrint(arena, "{d} on, {d} in all", .{ stats.activeWorkflows, stats.totalWorkflows })),
         try view_module.field(arena, "Modules", try std.fmt.allocPrint(arena, "{d}", .{stats.installedModules})),
-        try view_module.field(arena, "Events, 24 h", try std.fmt.allocPrint(arena, "{d}", .{stats.recentEvents})),
+        try view_module.field(arena, "Viewer events, 24 h", try std.fmt.allocPrint(arena, "{d}", .{stats.recentEvents})),
     }) };
 }
 
@@ -80,7 +80,7 @@ test readInfo {
 test readStats {
     try expectCells(readStats,
         \\{"activeWorkflows":2,"totalWorkflows":3,"installedModules":4,"totalModules":4,"recentEvents":17}
-    , "Workflows|2 on, 3 in all\nModules|4\nEvents, 24 h|17\n");
+    , "Workflows|2 on, 3 in all\nModules|4\nViewer events, 24 h|17\n");
 }
 
 test readCapabilities {
