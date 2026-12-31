@@ -40,16 +40,6 @@ const EVENT = {
   data: { userName: "friend" },
 };
 
-/** Tries to clear the screen, as a hostile chat message could. */
-const HOSTILE_EVENT = { ...EVENT, id: "event-0", type: "chat\x1b[2J\x07", data: { userName: "mallory" } };
-
-const CONFIG_BUNDLE = {
-  format: "woofx3.config",
-  version: 1,
-  exportedAt: "2026-12-31T12:00:00.000Z",
-  engineVersion: "v0.0.0-fake",
-  includeMembers: false,
-  requires: [],
 /** As the engine's alert step builds it; it is stored as text. */
 const ALERT_ENVELOPE = {
   event: EVENT,
@@ -75,6 +65,16 @@ const ALERT = {
   updatedAt: "2026-12-31T12:05:06.000000000Z",
 };
 
+/** Tries to clear the screen, as a hostile chat message could. */
+const HOSTILE_EVENT = { ...EVENT, id: "event-0", type: "chat\x1b[2J\x07", data: { userName: "mallory" } };
+
+const CONFIG_BUNDLE = {
+  format: "woofx3.config",
+  version: 1,
+  exportedAt: "2026-12-31T12:00:00.000Z",
+  engineVersion: "v0.0.0-fake",
+  includeMembers: false,
+  requires: [],
   workflows: [],
   commands: [],
   groups: [{ name: "vip", description: "" }],
@@ -203,7 +203,7 @@ export class FakeSession extends RpcTarget {
   }
 
   getModules(query: { page: number; pageSize: number }) {
-    const module = { id: "deck", name: "deck", description: "", version: "1.0.0", author: "WoofX3", isInstalled: true, iconUrl: "" };
+    const module = { id: "deck", name: "deck", description: "", taxonomy: ["system"], version: "1.0.0", author: "WoofX3", isInstalled: true, iconUrl: "" };
     return { modules: [module], total: 1, page: query.page, pageSize: query.pageSize };
   }
 
@@ -241,6 +241,7 @@ export class FakeSession extends RpcTarget {
         startedAt: "2026-12-31T12:00:00.000Z",
         duration: 12,
         trigger: "manual",
+        error: "",
       },
     ];
   }
@@ -262,7 +263,7 @@ export class FakeSession extends RpcTarget {
   }
 
   getStreamStatus() {
-    return { isLive: true, uptime: "1h", viewerCount: 7 };
+    return { isLive: true, uptime: "01:00:00", viewerCount: 7 };
   }
 
   listStreamSessions() {
@@ -274,7 +275,19 @@ export class FakeSession extends RpcTarget {
   }
 
   getStreamSessionTotals(sessionId: string) {
-    return { sessionId, bits: 100, cheers: 1, follows: 2, peakViewers: 9, averageViewers: 7 };
+    return {
+      sessionId,
+      bits: 100,
+      cheers: 1,
+      subs: 0,
+      giftedSubs: 0,
+      follows: 2,
+      raids: 0,
+      raiders: 0,
+      peakViewers: 9,
+      averageViewers: 7,
+      viewerSampleMinutes: 60,
+    };
   }
 
   listEvents() {
