@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+# Runs the built tool against a server that speaks the engine's real protocol.
+# Usage: test/integration.sh <path to the woofx3 binary>
+set -euo pipefail
+
+woofx3=$(realpath "$1")
+fake_engine=$(cd "$(dirname "${BASH_SOURCE[0]}")/fake-engine" && pwd)
+work=$(mktemp -d)
+server_pid=""
+
+cleanup() {
+  if [[ -n "$server_pid" ]]; then
+    kill "$server_pid" 2>/dev/null || true
+    wait "$server_pid" 2>/dev/null || true
+  fi
+  rm -r "$work"
+}
+trap cleanup EXIT
+
+fail() {
+  echo "FAIL: $1" >&2
+  echo "--- stdout" >&2
+  cat "$work/stdout" >&2
+  echo "--- stderr" >&2
+  cat "$work/stderr" >&2
+  exit 1
+}
+
+# run <expected exit code> <arguments...>, with standard input passed through.
+run() {
+  local expected=$1
+  local actual=0
+  shift
+  "$woofx3" "$@" >"$work/stdout" 2>"$work/stderr" || actual=$?
+  if [[ "$actual" != "$expected" ]]; then
+    fail "'woofx3 $1 ${2:-}' exited with $actual, expected $expected"
+  fi
+  if grep -qF "$client_secret" "$work/stdout" "$work/stderr"; then
+    fail "'woofx3 $1 ${2:-}' printed the client secret"
+  fi
+  echo "ok: woofx3 $1 ${2:-}"
+}
+
+stdout_is() {
+  [[ "$(cat "$work/stdout")" == "$1" ]] || fail "expected this on stdout: $1"
+}
+
+stdout_has() {
+  grep -qF -- "$1" "$work/stdout" || fail "expected on stdout: $1"
+}
+
+stderr_has() {
+  grep -qF -- "$1" "$work/stderr" || fail "expected on stderr: $1"
+}
+
+fixture() {
+  (cd "$fake_engine" && bun -e "process.stdout.write(require('./fixtures').$1)")
+}
+
+(cd "$fake_engine" && bun install --frozen-lockfile --silent)
+api_key=$(fixture API_KEY)
+client_id=$(fixture CLIENT_ID)
+client_secret=$(fixture CLIENT_SECRET)
+registration_token=$(fixture REGISTRATION_TOKEN)
+
+bun "$fake_engine/server.ts" >"$work/url" &
+server_pid=$!
+for _ in $(seq 100); do
+  [[ -s "$work/url" ]] && break
+  kill -0 "$server_pid" || { echo "FAIL: the fake engine stopped" >&2; exit 1; }
+  sleep 0.1
+done
+url=$(cat "$work/url")
+[[ -n "$url" ]] || { echo "FAIL: the fake engine did not start" >&2; exit 1; }
+
+export WOOFX3_CONFIG_DIR="$work/config"
+unset WOOFX3_CONTEXT WOOFX3_ENGINE_URL WOOFX3_API_KEY
+
+run 0 --version </dev/null
+run 0 engine ping --engine-url "$url" </dev/null
+stdout_has "ok"
+
+run 0 auth login --engine-url "$url" --key-stdin <<<"$api_key"
+stderr_has "signed in to $url"
+[[ "$(stat -c %a "$WOOFX3_CONFIG_DIR/credentials.json")" == 600 ]] || fail "credentials.json is not private"
+[[ "$(stat -c %a "$WOOFX3_CONFIG_DIR")" == 700 ]] || fail "the config directory is not private"
+
+run 0 auth status </dev/null
+stdout_has "v0.0.0-fake"
+stdout_has "accepted"
+
+run 0 engine info --output json </dev/null
+stdout_has '"version": "v0.0.0-fake"'
+run 0 engine capabilities </dev/null
+stdout_is $'CAPABILITY\nalerts.replay\nclients.apiKeys'
+
+nested='[
+  [],
+  [
+    1,
+    [
+      "date",
+      0
+    ]
+  ],
+  {
+    "list": [
+      [
+        []
+      ]
+    ],
+    "nothing": null
+  }
+]'
+run 0 call echo "[$nested]" </dev/null
+stdout_is "$nested"
+
+run 0 call echo </dev/null
+stdout_is "null"
+
+run 0 call specialValues </dev/null
+stdout_is '{
+  "missing": null,
+  "date": "1970-01-01T00:00:00.000Z",
+  "big": "-7",
+  "bytes": "aGk=",
+  "infinite": "Infinity",
+  "list": [
+    [],
+    [
+      null
+    ]
+  ]
+}'
+
+run 1 call fail </dev/null
+stderr_has "the engine reported Error: this method always fails"
+run 1 call noSuchMethod </dev/null
+stderr_has "does not support 'noSuchMethod'"
+run 1 engine ping --engine-url "$url/elsewhere" </dev/null
+stderr_has "HTTP 404"
+
+run 1 auth login --context other --engine-url "$url" --client-id "$client_id" --client-secret-stdin <<<"wrong"
+stderr_has "the engine refused the credential: Invalid client credentials"
+run 0 auth login --context other --engine-url "$url" --client-id "$client_id" --client-secret-stdin <<<"$client_secret"
+
+run 1 auth login --context third --engine-url "$url" --registration-token-stdin <<<"wrong"
+stderr_has "The registration token does not match this engine's."
+run 0 auth login --context third --engine-url "$url" --registration-token-stdin <<<"$registration_token"
+
+WOOFX3_CONFIG_DIR=/nonexistent WOOFX3_ENGINE_URL=$url WOOFX3_API_KEY=$api_key run 0 engine info </dev/null
+
+chmod 644 "$WOOFX3_CONFIG_DIR/credentials.json"
+run 1 engine info </dev/null
+stderr_has "chmod 600"
+chmod 600 "$WOOFX3_CONFIG_DIR/credentials.json"
+
+run 0 auth logout </dev/null
+run 1 engine info </dev/null
+stderr_has "not signed in"
+run 2 engine nope </dev/null
+stderr_has "unknown command 'engine nope'"
+
+echo "PASS"
