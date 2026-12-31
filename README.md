@@ -181,6 +181,23 @@ woofx3 keys list
 woofx3 keys revoke <client id>
 ```
 
+## The registration token of your own server
+
+If you host your engine yourself, it has a registration token: the password a new tool gives to connect
+to it. You can look it up or replace it from the server the engine runs on. No sign-in is needed.
+
+```sh
+woofx3 engine token show --file /path/to/registration-token
+woofx3 engine token rotate --file /path/to/registration-token
+```
+
+The file is `data/secrets/registration-token` in the engine's data folder. If your engine runs in
+Docker, `woofx3` is not inside the container: run it on the server and point `--file` at the file in the
+folder where the engine's data is kept. Run it as the user who owns that file, or with `sudo`.
+
+Replacing the token does not disconnect anything that is already connected. Only tools you add from then
+on need the new one.
+
 ## The full-screen view
 
 ```sh

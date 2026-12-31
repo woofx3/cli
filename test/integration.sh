@@ -292,6 +292,21 @@ run 1 tui </dev/null
 stderr_has "needs a terminal"
 bun "$fake_engine/tui.ts" "$woofx3"
 
+token_file="$work/data/secrets/registration-token"
+mkdir -p "$(dirname "$token_file")"
+(umask 077 && echo "first-token" >"$token_file")
+WOOFX3_DATA_DIR="$work" run 0 engine token show </dev/null
+stdout_is "first-token"
+stderr_has "token file: "
+run 1 engine token rotate --file "$token_file" </dev/null
+stderr_has "add --yes"
+run 0 engine token rotate --file "$token_file" --yes </dev/null
+rotated=$(cat "$work/stdout")
+[[ ${#rotated} == 43 && $(wc -c <"$token_file") == 44 ]] || fail "expected a new token of 43 characters"
+run 0 engine token show --file "$token_file" </dev/null
+stdout_is "$rotated"
+[[ $(stat -c %a "$token_file" 2>/dev/null || stat -f %Lp "$token_file") == 600 ]] || fail "the token file is not private"
+
 run 0 auth logout </dev/null
 run 1 engine info </dev/null
 stderr_has "not signed in"

@@ -7,6 +7,7 @@ const HttpTransport = @import("rpc/http_transport.zig").HttpTransport;
 const StdinAnswers = @import("cli/confirm.zig").StdinAnswers;
 const StdinSecrets = @import("cli/secret_reader.zig").StdinSecrets;
 const SystemClock = @import("cli/system_clock.zig").SystemClock;
+const SystemEntropy = @import("cli/system_entropy.zig").SystemEntropy;
 
 const stream_buffer_len = 4096;
 
@@ -31,6 +32,7 @@ pub fn main(init: std.process.Init) !u8 {
     var secrets: StdinSecrets = .{ .io = io };
     var answers: StdinAnswers = .{ .io = io };
     var clock: SystemClock = .{ .io = io };
+    var entropy: SystemEntropy = .{ .io = io };
     var host_name_buffer: HostNameBuffer = undefined;
 
     const argv = try init.minimal.args.toSlice(arena);
@@ -48,6 +50,7 @@ pub fn main(init: std.process.Init) !u8 {
         .secrets = secrets.reader(),
         .answers = answers.answers(),
         .clock = clock.clock(),
+        .entropy = entropy.entropy(),
         .transport = http.transport(),
     }, &commands.nouns, words);
 
@@ -98,6 +101,7 @@ test {
     _ = @import("commands/workflows.zig");
     _ = @import("config/credential.zig");
     _ = @import("config/engine_url.zig");
+    _ = @import("config/registration_token.zig");
     _ = @import("config/store.zig");
     _ = @import("config/target.zig");
     _ = @import("date.zig");

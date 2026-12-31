@@ -28,6 +28,8 @@ pub const Harness = struct {
     /// What the person types at a question. Null: nobody is at the terminal.
     answer: ?[]const u8 = null,
     now_ms: i64 = 1_798_675_200_000,
+    /// Every byte the random source gives.
+    random_byte: u8 = 0,
     /// How often a command may wait before it is told to stop.
     sleeps_left: usize = 0,
     /// Runs at each wait, for what another process does in the meantime.
@@ -77,6 +79,7 @@ pub const Harness = struct {
             .secrets = .{ .context = harness, .readFn = readSecret },
             .answers = .{ .context = harness, .readFn = readAnswer },
             .clock = .{ .context = harness, .nowMsFn = nowMs, .sleepMsFn = sleepMs, .catchInterruptFn = catchInterrupt },
+            .entropy = .{ .context = harness, .fillFn = fillEntropy },
             .transport = harness.engine.transport(),
         };
     }
@@ -136,6 +139,11 @@ pub const Harness = struct {
     fn readAnswer(context: *anyopaque, _: Allocator) confirm.Answers.Error!?[]const u8 {
         const harness: *Harness = @ptrCast(@alignCast(context));
         return harness.answer;
+    }
+
+    fn fillEntropy(context: *anyopaque, buffer: []u8) error{Unavailable}!void {
+        const harness: *Harness = @ptrCast(@alignCast(context));
+        @memset(buffer, harness.random_byte);
     }
 
     fn nowMs(context: *anyopaque) i64 {

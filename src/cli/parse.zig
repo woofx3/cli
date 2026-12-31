@@ -102,6 +102,8 @@ const Parser = struct {
     topic: Topic = .root,
     positionals: std.ArrayList([]const u8) = .empty,
     flags: std.ArrayList(Args.Given) = .empty,
+    /// The first word of a verb that is two, such as "token show".
+    first_word: ?[]const u8 = null,
     message: []const u8 = "",
 
     const Error = Allocator.Error || error{Invalid};
@@ -181,8 +183,13 @@ const Parser = struct {
                 };
             },
             .noun => |noun| {
-                const verb = spec.findVerb(noun.action.verbs, word) orelse {
-                    return parser.fail("unknown command '{s} {s}'", .{ noun.name, word });
+                const name = if (parser.first_word) |first| try std.mem.join(parser.arena, " ", &.{ first, word }) else word;
+                const verb = spec.findVerb(noun.action.verbs, name) orelse {
+                    if (parser.first_word == null and startsVerb(noun.action.verbs, word)) {
+                        parser.first_word = word;
+                        return;
+                    }
+                    return parser.fail("unknown command '{s} {s}'", .{ noun.name, name });
                 };
                 parser.topic = .{ .verb = .{ .noun = noun, .verb = verb } };
             },
@@ -196,12 +203,27 @@ const Parser = struct {
         }
     }
 
+    fn startsVerb(verbs: []const Verb, word: []const u8) bool {
+        for (verbs) |verb| {
+            const first, _ = std.mem.cutScalar(u8, verb.name, ' ') orelse continue;
+            if (std.mem.eql(u8, first, word)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     fn finish(parser: *Parser) Error!Parsed {
         const topic = switch (parser.topic) {
             .root => {
                 return if (parser.argv.len == 0) .{ .help = .root } else parser.fail("a command is missing", .{});
             },
-            .noun => |noun| return parser.fail("'{s}' needs a command", .{noun.name}),
+            .noun => |noun| {
+                if (parser.first_word) |first| {
+                    return parser.fail("'{s} {s}' needs a command", .{ noun.name, first });
+                }
+                return parser.fail("'{s}' needs a command", .{noun.name});
+            },
             .verb => |topic| topic,
         };
         const given = parser.positionals.items.len;
@@ -237,6 +259,7 @@ const test_nouns = [_]Noun{
             .flags = &.{ .{ .name = "label", .value = "<text>", .summary = "" }, .{ .name = "force", .summary = "" }, .{ .name = "tag", .value = "<tag>", .summary = "", .is_repeatable = true } },
             .run = unusedRun,
         },
+        .{ .name = "tag show", .summary = "", .run = unusedRun },
     } } },
     .{ .name = "call", .summary = "", .action = .{ .command = .{
         .name = "call",
@@ -260,6 +283,9 @@ test "parse finds the command and its arguments" {
     try testing.expectEqualStrings("json", args.flag("output").?);
     try testing.expect(args.has("force"));
     try testing.expect(!args.has("verbose"));
+
+    const two_words = (try parse(arena, &test_nouns, &.{ "context", "tag", "--verbose", "show" })).command.args;
+    try testing.expectEqualStrings("tag show", two_words.verb.name);
 
     const call = (try parse(arena, &test_nouns, &.{ "call", "getEngineInfo" })).command;
     try testing.expectEqualStrings("call", call.noun.name);
@@ -297,6 +323,8 @@ test "parse refuses a wrong command line" {
         .{ .argv = &.{"context"}, .message = "'context' needs a command", .topic = .noun },
         .{ .argv = &.{ "context", "nope" }, .message = "unknown command 'context nope'", .topic = .noun },
         .{ .argv = &.{ "--force", "context", "add" }, .message = "unknown flag '--force'", .topic = .root },
+        .{ .argv = &.{ "context", "tag" }, .message = "'context tag' needs a command", .topic = .noun },
+        .{ .argv = &.{ "context", "tag", "nope" }, .message = "unknown command 'context tag nope'", .topic = .noun },
         .{ .argv = &.{ "context", "list", "-x" }, .message = "unknown flag '-x'", .topic = .verb },
         .{ .argv = &.{ "context", "list", "wx3_secret" }, .message = "there are too many arguments", .topic = .verb },
         .{ .argv = &.{ "context", "add" }, .message = "<name> is missing", .topic = .verb },
