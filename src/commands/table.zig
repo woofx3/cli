@@ -10,6 +10,7 @@ pub const nouns = [_]Noun{
     @import("engine.zig").noun,
     @import("keys.zig").noun,
     @import("pairing.zig").noun,
+    @import("modules.zig").noun,
     @import("call.zig").noun,
 };
 
