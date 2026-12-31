@@ -58,6 +58,7 @@ pub const Harness = struct {
 
     pub fn host(harness: *Harness) Host {
         return .{
+            .gpa = testing.allocator,
             .io = testing.io,
             .env = &harness.env,
             .stdout = &harness.stdout.writer,

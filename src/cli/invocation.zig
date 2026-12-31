@@ -35,6 +35,8 @@ pub const Clock = struct {
 
 /// What a process has, as opposed to what one command line asks for.
 pub const Host = struct {
+    /// Thread-safe, for a command that runs on and must free as it goes.
+    gpa: Allocator,
     io: std.Io,
     env: *const Environ.Map,
     /// Results only, so that they can be piped.

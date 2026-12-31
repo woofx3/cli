@@ -27,6 +27,7 @@ pub fn main(init: std.process.Init) !u8 {
         word.* = argv[index];
     }
     const outcome = app.run(arena, .{
+        .gpa = init.gpa,
         .io = io,
         .env = init.environ_map,
         .stdout = &stdout.interface,
