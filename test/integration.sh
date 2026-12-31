@@ -155,6 +155,10 @@ run 1 engine info </dev/null
 stderr_has "chmod 600"
 chmod 600 "$WOOFX3_CONFIG_DIR/credentials.json"
 
+run 1 tui </dev/null
+stderr_has "needs a terminal"
+bun "$fake_engine/tui.ts" "$woofx3"
+
 run 0 auth logout </dev/null
 run 1 engine info </dev/null
 stderr_has "not signed in"
