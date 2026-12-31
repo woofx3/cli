@@ -77,6 +77,7 @@ test {
     _ = @import("commands/context.zig");
     _ = @import("commands/engine.zig");
     _ = @import("commands/keys.zig");
+    _ = @import("commands/logs.zig");
     _ = @import("commands/modules.zig");
     _ = @import("commands/pairing.zig");
     _ = @import("commands/stream.zig");
