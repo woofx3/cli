@@ -67,16 +67,17 @@ To add a view:
 `test/fake-engine/tui.ts` runs the built tool in a pseudo-terminal as part of `zig build integration`.
 It needs Linux or macOS.
 
-## Cutting a release
+## Releases
 
-1. Change `.version` in `build.zig.zon`, in a commit of its own, and merge it to `master`.
-2. Tag the merged commit with `v` and that version, and push the tag:
+Versions come from the commit subjects on `master`, so type them accurately. After each merge the
+`version` workflow reads the commits since the last tag: a `fix` or `perf` raises the patch number and a
+`feat` the minor number. A breaking change (`feat!:`, or a `BREAKING CHANGE:` footer) also raises only the
+minor number while the tool is below 1.0. Other types (`docs`, `ci`, `test`, `refactor`, `chore`)
+release nothing.
 
-   ```sh
-   git fetch origin
-   git tag v1.2.3 origin/master
-   git push origin v1.2.3
-   ```
+When a version is due, the workflow writes it into `build.zig.zon` in a commit of its own, tags that
+commit, and starts the `release` workflow with the tag. Nobody edits the version or pushes a tag by hand.
+The tools it runs are pinned in `.github/semantic-release/`.
 
 The `release` workflow refuses a tag that does not match the version, runs everything CI runs, and
 publishes a GitHub release with an archive for each platform and their checksums. If a run fails for a
