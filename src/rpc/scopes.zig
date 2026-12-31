@@ -17,7 +17,7 @@ pub const Scope = struct {
 pub const all = [_]Scope{
     .{ .name = "engine:read", .summary = "Read the engine's version, features and statistics, and which accounts are linked" },
     .{ .name = "engine:admin", .summary = "Change storage, platform links and analytics, and export and import the configuration" },
-    .{ .name = "clients:admin", .summary = "Create and revoke API keys and approve pairings: as good as full access" },
+    .{ .name = "clients:admin", .summary = "Create and revoke API keys and approve sign-in codes: as good as full access" },
     .{ .name = "logs:read", .summary = "Read and export the engine's logs" },
     .{ .name = "modules:read", .summary = "Read modules, their settings and resources, and the marketplace" },
     .{ .name = "modules:write", .summary = "Install, configure and uninstall modules" },

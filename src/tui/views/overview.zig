@@ -49,7 +49,7 @@ fn readStats(arena: Allocator, result: Value) view_module.ReadError!view_module.
 /// match `shared/clients/typescript/api/capabilities.ts` in the engine.
 const notable = [_]struct { id: []const u8, name: []const u8 }{
     .{ .id = "clients.apiKeys", .name = "API keys" },
-    .{ .id = "clients.pairing", .name = "Pairing" },
+    .{ .id = "clients.pairing", .name = "Sign-in codes" },
 };
 
 fn readCapabilities(arena: Allocator, result: Value) view_module.ReadError!view_module.Table {
@@ -86,5 +86,5 @@ test readStats {
 test readCapabilities {
     try expectCells(readCapabilities,
         \\{"schema":1,"capabilities":["alerts.replay","clients.apiKeys"]}
-    , "Supported|2\nAPI keys|yes\nPairing|no\n");
+    , "Supported|2\nAPI keys|yes\nSign-in codes|no\n");
 }

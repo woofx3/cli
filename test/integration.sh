@@ -211,7 +211,7 @@ stderr_has "the engine refused the credential"
 run 0 pairing list </dev/null
 stdout_has "https://app.example.com"
 run 0 pairing approve BCDF-GHJK --yes </dev/null
-stderr_has "let in 'Chrome on Windows'"
+stderr_has "approved 'Chrome on Windows'"
 run 1 pairing deny BCDF-GHJK </dev/null
 stderr_has "nothing is waiting with that code"
 

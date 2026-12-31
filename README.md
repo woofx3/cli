@@ -122,7 +122,7 @@ Looking after the engine:
 | To | Run |
 | --- | --- |
 | Make a key for another program | `woofx3 keys create --name "Stream deck" --scope stream:read --scope stream:control` |
-| Let in a browser or program that shows a code | `woofx3 pairing approve BCDF-GHJK` |
+| Approve the sign-in code a browser or program shows | `woofx3 pairing approve BCDF-GHJK` |
 | See installed modules | `woofx3 modules list` |
 | Turn a workflow on (ids come from `woofx3 workflows list`) | `woofx3 workflows enable <id>` |
 | Back up your configuration | `woofx3 config export --file backup.json` |
