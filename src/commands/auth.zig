@@ -2,6 +2,8 @@
 
 const std = @import("std");
 const date = @import("../date.zig");
+const device_login = @import("device_login.zig");
+const scope_flags = @import("../cli/scope_flags.zig");
 const spec = @import("../cli/spec.zig");
 const store = @import("../config/store.zig");
 const Credential = @import("../config/credential.zig").Credential;
@@ -21,14 +23,15 @@ pub const noun: spec.Noun = .{
         .{
             .name = "login",
             .summary = "Sign in to an engine and remember it. Choose one way to sign in.",
-            .flags = &.{
+            .flags = &([_]spec.Flag{
+                .{ .name = "device", .summary = "Show a code to approve where you are signed in already" },
                 .{ .name = "key-stdin", .summary = "Read an API key from the terminal or a pipe" },
                 .{ .name = "key", .value = "<wx3_...>", .summary = "Use this API key; it stays in your shell history" },
                 .{ .name = "client-id", .value = "<id>", .summary = "Use this client id, with --client-secret-stdin" },
                 .{ .name = "client-secret-stdin", .summary = "Read the client secret from the terminal or a pipe" },
                 .{ .name = "registration-token-stdin", .summary = "Register with the engine's registration token, read from the terminal or a pipe" },
-                .{ .name = "description", .value = "<text>", .summary = "How the engine lists this registration" },
-            },
+                .{ .name = "description", .value = "<text>", .summary = "How the engine lists this sign-in, with --device or --registration-token-stdin" },
+            } ++ scope_flags.flags),
             .run = login,
         },
         .{ .name = "logout", .summary = "Forget the sign-in for an engine", .run = logout },
@@ -40,6 +43,7 @@ const LoginMethod = enum {
     api_key,
     client_secret,
     registration_token,
+    device,
 
     /// The flags that choose each method.
     fn isChosen(method: LoginMethod, ctx: *Invocation) bool {
@@ -47,6 +51,7 @@ const LoginMethod = enum {
             .api_key => ctx.args.has("key") or ctx.args.has("key-stdin"),
             .client_secret => ctx.args.has("client-id") or ctx.args.has("client-secret-stdin"),
             .registration_token => ctx.args.has("registration-token-stdin"),
+            .device => ctx.args.has("device"),
         };
     }
 
@@ -61,9 +66,12 @@ const LoginMethod = enum {
             }
             chosen = method;
         }
-        const method = chosen orelse return ctx.failUsage("choose a way to sign in, such as --key-stdin", .{});
-        if (ctx.args.has("description") and method != .registration_token) {
-            return ctx.failUsage("--description only goes with --registration-token-stdin", .{});
+        const method = chosen orelse return ctx.failUsage("choose a way to sign in, such as --device or --key-stdin", .{});
+        if (ctx.args.has("description") and method != .registration_token and method != .device) {
+            return ctx.failUsage("--description only goes with --device or --registration-token-stdin", .{});
+        }
+        if (scope_flags.isGiven(ctx) and method != .device) {
+            return ctx.failUsage("--scope, --read-only and --all-scopes only go with --device", .{});
         }
         return method;
     }
@@ -71,7 +79,7 @@ const LoginMethod = enum {
 
 fn login(ctx: *Invocation) Error!void {
     const method = try LoginMethod.choose(ctx);
-    const destination = try Destination.find(ctx);
+    var destination = try Destination.find(ctx);
     // Read before anything is sent, so that a file that cannot be used stops
     // the sign-in while there is nothing to lose.
     const credentials = try ctx.loadCredentials();
@@ -89,6 +97,20 @@ fn login(ctx: *Invocation) Error!void {
             try ctx.note("registered with the engine; the credential is saved", .{});
             try verify(ctx, destination.url, registered);
             return destination.announce(ctx);
+        },
+        .device => {
+            const scopes = try scope_flags.choose(ctx);
+            // The engine gives the key once too.
+            try ctx.saveCredentials(credentials);
+            const granted = try device_login.obtainCredential(ctx, destination.url, scopes);
+            // Approving takes minutes, in which another sign-in may have been
+            // saved: writing back what was read before would forget it.
+            destination.config = try ctx.loadConfig();
+            try destination.save(ctx, try ctx.loadCredentials(), granted);
+            try ctx.note("approved; the sign-in is saved", .{});
+            try verify(ctx, destination.url, granted);
+            try destination.announce(ctx);
+            return ctx.note("it may: {s}", .{try std.mem.join(ctx.arena, ", ", scopes)});
         },
     };
     try verify(ctx, destination.url, credential);
@@ -384,6 +406,10 @@ test "login refuses an unclear command line before sending anything" {
         .{ .argv = &.{ "--engine-url", test_url, "--key-stdin", "--registration-token-stdin" }, .reason = "choose only one way" },
         .{ .argv = &.{ "--engine-url", test_url, "--key-stdin", "--key", "k" }, .reason = "either --key or --key-stdin" },
         .{ .argv = &.{ "--engine-url", test_url, "--key-stdin", "--description", "x" }, .reason = "--description only goes with" },
+        .{ .argv = &.{ "--engine-url", test_url, "--key-stdin", "--read-only" }, .reason = "only go with --device" },
+        .{ .argv = &.{ "--engine-url", test_url, "--device", "--key-stdin" }, .reason = "choose only one way" },
+        .{ .argv = &.{ "--device", "--scope", "stream:write" }, .reason = "no scope 'stream:write'" },
+        .{ .argv = &.{ "--device", "--description", " \x1b" }, .reason = "--description needs some text" },
         .{ .argv = &.{ "--engine-url", test_url, "--client-secret-stdin" }, .reason = "--client-id is missing" },
         .{ .argv = &.{ "--engine-url", test_url, "--client-id", "c1" }, .reason = "--client-secret-stdin is missing" },
         .{ .argv = &.{ "--context", "new", "--key-stdin" }, .reason = "--engine-url is missing: context 'new'" },

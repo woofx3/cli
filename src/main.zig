@@ -86,6 +86,7 @@ test {
     _ = @import("commands/chat.zig");
     _ = @import("commands/config.zig");
     _ = @import("commands/context.zig");
+    _ = @import("commands/device_login.zig");
     _ = @import("commands/engine.zig");
     _ = @import("commands/keys.zig");
     _ = @import("commands/logs.zig");
