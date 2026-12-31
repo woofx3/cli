@@ -7,8 +7,12 @@ woofx3=$(realpath "$1")
 fake_engine=$(cd "$(dirname "${BASH_SOURCE[0]}")/fake-engine" && pwd)
 work=$(mktemp -d)
 server_pid=""
+login_pid=""
 
 cleanup() {
+  if [[ -n "$login_pid" ]]; then
+    kill "$login_pid" 2>/dev/null || true
+  fi
   if [[ -n "$server_pid" ]]; then
     kill "$server_pid" 2>/dev/null || true
     wait "$server_pid" 2>/dev/null || true
@@ -51,6 +55,33 @@ stdout_has() {
 
 stderr_has() {
   grep -qF -- "$1" "$work/stderr" || fail "expected on stderr: $1"
+}
+
+# start_login <arguments...> runs a device sign-in in the background and leaves
+# its code in $code. The caller sets $login_pid back when it has ended.
+start_login() {
+  "$woofx3" auth login --device --engine-url "$url" "$@" >"$work/login" 2>&1 </dev/null &
+  login_pid=$!
+  for _ in $(seq 100); do
+    code=$(sed -n 's/^Your sign-in code is //p' "$work/login")
+    [[ -n "$code" ]] && return
+    sleep 0.1
+  done
+  cat "$work/login" >&2
+  echo "FAIL: the sign-in showed no code" >&2
+  exit 1
+}
+
+# end_login <expected exit code> <expected text>
+end_login() {
+  local actual=0
+  wait "$login_pid" || actual=$?
+  login_pid=""
+  cp "$work/login" "$work/stderr"
+  : >"$work/stdout"
+  [[ "$actual" == "$1" ]] || fail "the device sign-in exited with $actual, expected $1"
+  stderr_has "$2"
+  echo "ok: woofx3 auth login --device ends with $1"
 }
 
 fixture() {
@@ -182,6 +213,33 @@ stdout_has "https://app.example.com"
 run 0 pairing approve BCDF-GHJK --yes </dev/null
 stderr_has "let in 'Chrome on Windows'"
 run 1 pairing deny BCDF-GHJK </dev/null
+stderr_has "nothing is waiting with that code"
+
+start_login --context terminal --scope stream:read
+run 0 pairing list </dev/null
+stdout_has "device"
+run 0 pairing approve "$code" --yes </dev/null
+stderr_has "SCOPES       stream:read"
+end_login 0 "signed in to $url as context 'terminal'"
+terminal_secret=$(grep -o '"[0-9a-f]\{64\}"' "$WOOFX3_CONFIG_DIR/credentials.json" | grep -vF "$client_secret" | tail -1 | tr -d '"')
+[[ -n "$terminal_secret" ]] || fail "the device sign-in saved no key"
+if grep -qF "$terminal_secret" "$work/login"; then
+  fail "the device sign-in printed its key"
+fi
+run 0 stream status --context terminal </dev/null
+run 1 alerts skip --context terminal </dev/null
+stderr_has "requires the scope stream:control;"
+run 0 keys list </dev/null
+run 0 keys revoke "$(awk '/woofx3 CLI/ { print $1 }' "$work/stdout")" --yes </dev/null
+
+start_login --context turned-away
+run 0 pairing deny "$code" </dev/null
+end_login 1 "the sign-in was turned away"
+
+start_login --context stopped --all-scopes
+kill -INT "$login_pid"
+end_login 130 "canceled"
+run 1 pairing approve "$code" --yes </dev/null
 stderr_has "nothing is waiting with that code"
 
 run 0 modules list </dev/null
